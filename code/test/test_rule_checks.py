@@ -1,8 +1,8 @@
 """Plan tasks 5.3/5.4: each rule family on small inline fixtures, with its contradicting evidence."""
 
 import pytest
-from fixtures import investigate, rule
 
+from fixtures import investigate, rule
 from proofpath.core.models import Stance
 
 API = """package a;

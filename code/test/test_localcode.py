@@ -7,11 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from proofpath import desktop
-
+from proofpath.analysis.repos import UnsafePathError
 from proofpath.ingest import localcode
 from proofpath.ingest.localcode import LocalFolderSnapshot, read_git_head, validate_local_root
 from proofpath.main import app
-from proofpath.analysis.repos import UnsafePathError
 
 SHA = "a" * 40
 

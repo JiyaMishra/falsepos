@@ -84,9 +84,9 @@ def main() -> None:
     if a.zip:
         ws, loaded = Workspace(), load_all_findings().findings
     else:
-        from proofpath.ingest.findings import load_file
         from proofpath.analysis.repos import RepoRegistry
         from proofpath.core.schemas import load_inventory
+        from proofpath.ingest.findings import load_file
         ws = Workspace(registry=RepoRegistry(samples_root=a.dir / "snapshots", load_official=False),
                        inventory=load_inventory(a.dir / "inventory.json"))
         loaded = load_file(a.dir / "findings.json").findings

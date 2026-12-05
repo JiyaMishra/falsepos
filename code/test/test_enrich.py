@@ -1,12 +1,12 @@
 """Plan task 3.2: enrichment and verification flags."""
 
-from fixtures import needs_official
 from dataclasses import dataclass, field
 
+from fixtures import needs_official
 from proofpath.core.datapaths import DATA_DIR, official_zip
+from proofpath.core.schemas import load_inventory
 from proofpath.ingest.enrich import enrich
 from proofpath.ingest.findings import load_file, load_official_zip
-from proofpath.core.schemas import load_inventory
 
 INV = load_inventory()
 TEAM = {f.finding_id: f for f in load_file(DATA_DIR / "findings_dump.json").findings}

@@ -11,7 +11,6 @@ import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Optional
 
 from proofpath.core.datapaths import REPOS_DIR, official_zip
 from proofpath.core.models import Finding
@@ -39,23 +38,23 @@ def safe_relpath(path: str) -> str:
 
 class Snapshot:
     snapshot_id: str
-    commit: Optional[str] = None
-    branch: Optional[str] = None
+    commit: str | None = None
+    branch: str | None = None
 
     def files(self) -> list[str]:
         raise NotImplementedError
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         raise NotImplementedError
 
-    def read(self, path: str) -> Optional[str]:
+    def read(self, path: str) -> str | None:
         """File text, or None if it is not in the snapshot."""
         rel = safe_relpath(path)
         if rel not in self._cache:
             self._cache[rel] = self._load(rel)
         return self._cache[rel]
 
-    def line_count(self, path: str) -> Optional[int]:
+    def line_count(self, path: str) -> int | None:
         text = self.read(path)
         return None if text is None else len(text.splitlines())
 
@@ -64,7 +63,7 @@ class DirectorySnapshot(Snapshot):
     def __init__(self, root: Path):
         self.root = root.resolve()
         self.snapshot_id = self.root.name
-        self._cache: dict[str, Optional[str]] = {}
+        self._cache: dict[str, str | None] = {}
         manifest = self.root / "snapshot.json"
         if manifest.is_file():
             data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -74,13 +73,13 @@ class DirectorySnapshot(Snapshot):
         return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*")
                       if p.is_file() and p.name != "snapshot.json")
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         target = (self.root / rel).resolve()
         if not target.is_relative_to(self.root):  # symlink escape
             raise UnsafePathError(f"{rel!r} resolves outside the snapshot")
         if not target.is_file():
             return None
-        with open(target, "r", encoding="utf-8") as fh:  # read-only
+        with open(target, encoding="utf-8") as fh:  # read-only
             return fh.read()
 
 
@@ -90,7 +89,7 @@ class ZipFolderSnapshot(Snapshot):
     def __init__(self, zip_path: Path, prefix: str):
         self.zip_path, self.prefix = zip_path, prefix.rstrip("/") + "/"
         self.snapshot_id = PurePosixPath(self.prefix).name
-        self._cache: dict[str, Optional[str]] = {}
+        self._cache: dict[str, str | None] = {}
         with zipfile.ZipFile(zip_path) as z:
             self._names = sorted(n[len(self.prefix):] for n in z.namelist()
                                  if n.startswith(self.prefix) and not n.endswith("/"))
@@ -98,7 +97,7 @@ class ZipFolderSnapshot(Snapshot):
     def files(self) -> list[str]:
         return list(self._names)
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         if rel not in self._names:
             return None
         with zipfile.ZipFile(self.zip_path) as z:
@@ -106,7 +105,7 @@ class ZipFolderSnapshot(Snapshot):
 
 
 class RepoRegistry:
-    def __init__(self, samples_root: Path = REPOS_DIR, zip_path: Optional[Path] = None, load_official: bool = True):
+    def __init__(self, samples_root: Path = REPOS_DIR, zip_path: Path | None = None, load_official: bool = True):
         self.samples_root = samples_root.resolve()
         self._snapshots: dict[str, Snapshot] = {}
         for d in sorted(p for p in self.samples_root.iterdir() if p.is_dir()):
@@ -143,7 +142,7 @@ class RepoRegistry:
     def ids(self) -> list[str]:
         return sorted(self._snapshots)
 
-    def get(self, snapshot_id: Optional[str]) -> Optional[Snapshot]:
+    def get(self, snapshot_id: str | None) -> Snapshot | None:
         return self._snapshots.get(snapshot_id or "")
 
 
@@ -151,7 +150,7 @@ class RepoRegistry:
 class Location:
     snapshot_found: bool
     file_found: bool
-    in_range: Optional[bool]  # None = no line number to check
+    in_range: bool | None  # None = no line number to check
     message: str
     lines: list[tuple[int, str, bool]]  # (line number, text, flagged?)
 

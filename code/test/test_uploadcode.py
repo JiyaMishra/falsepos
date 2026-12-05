@@ -61,7 +61,6 @@ def post(client, name, data, replace=False):
 
 def test_endpoint_conflict_replace_and_rescan_offer(client):
     client.post("/api/demo")
-    fid = next(iter(client.get("/api/findings").json()))["finding_id"] if isinstance(client.get("/api/findings").json(), list) else None
     zdata = make_zip({"x/A.java": "class A {}"})
     r = post(client, "zip-test-repo", zdata)
     assert r.status_code == 200 and r.json()["files"] == 1 and r.json()["replaced"] is False
@@ -79,5 +78,6 @@ def test_endpoint_rejects_bad_base64_and_bad_zip(client):
 
 def test_upload_never_starts_analysis():
     import inspect
+
     from proofpath.app import api
     assert "start_analysis" not in inspect.getsource(api.upload_code) and "analyse(" not in inspect.getsource(api.upload_code)

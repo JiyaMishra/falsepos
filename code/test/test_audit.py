@@ -1,12 +1,12 @@
 """Plan task 7.3: hash-chained append-only audit trail and tamper detection."""
 
-from fixtures import needs_official
 from fastapi.testclient import TestClient
 
+from fixtures import needs_official
 from proofpath.app import api
 from proofpath.app.audit import AuditLog
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 
 def service():

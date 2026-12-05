@@ -1,12 +1,12 @@
 """Plan task 7.2: reviewer actions. Nothing auto-closes (F13, F16)."""
 
-from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
+from fixtures import needs_official
 from proofpath.app import api
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 
 @pytest.fixture()

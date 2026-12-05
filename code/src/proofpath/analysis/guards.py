@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 
 from proofpath.analysis.authorization import ResourceScope, policy_scope, statement_reaches_step
 from proofpath.analysis.callgraph import CodeIndex, EntryPoint, mkey
@@ -50,11 +49,11 @@ _CONST_COLLECTION = re.compile(r"\b(?:Set|Map|List|EnumSet|ImmutableSet|Immutabl
 _LOOKUP = re.compile(r"\b(\w+)\s*\.\s*(contains|containsKey|get|getOrDefault)\s*\(")
 
 
-def relevant_kinds(cwe: Optional[str]) -> set[GuardKind]:
+def relevant_kinds(cwe: str | None) -> set[GuardKind]:
     return RELEVANT.get(str(cwe or "").removeprefix("CWE-"), DEFAULT_RELEVANT)
 
 
-def denies_access(ix: CodeIndex, m: MethodDecl, depth: int = 2, seen: Optional[set] = None) -> Optional[str]:
+def denies_access(ix: CodeIndex, m: MethodDecl, depth: int = 2, seen: set | None = None) -> str | None:
     """If calling `m` can stop the request with an access error, say how (else None)."""
     seen = seen if seen is not None else set()
     if mkey(m) in seen:
@@ -84,9 +83,9 @@ def _body_lines(m: MethodDecl, upto: int) -> list[tuple[int, str]]:
 # ---------------------------------------------------------------------- code on the route
 
 
-def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str],
-               is_target: bool = False, gap_limit: Optional[int] = None,
-               next_hop: Optional[MethodDecl] = None,
+def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: str | None,
+               is_target: bool = False, gap_limit: int | None = None,
+               next_hop: MethodDecl | None = None,
                resource_scope: ResourceScope | None = None) -> tuple[list[GuardResult], list[str]]:
     """Guards in `hop` that run before line `next_line` (the call to the next hop, or the flagged line).
 
@@ -195,7 +194,7 @@ def feeds_next(hop: MethodDecl, call_line: int, next_line: int) -> bool:
     return bool(a) and re.search(rf"\b{re.escape(a.group(1))}\b", text.get(next_line, "")) is not None
 
 
-def canon_contained(ix: CodeIndex, m: MethodDecl, depth: int = 1) -> Optional[str]:
+def canon_contained(ix: CodeIndex, m: MethodDecl, depth: int = 1) -> str | None:
     """If `m` (or a method it calls) normalises a path and then checks it stays inside a base folder."""
     lines = _body_lines(m, m.end_line)
     canon = next((n for n, t in lines if any(f".{c}(" in t for c in _CANON_NAME)), None)
@@ -209,7 +208,7 @@ def canon_contained(ix: CodeIndex, m: MethodDecl, depth: int = 1) -> Optional[st
     return None
 
 
-def allowlist_in(ix: CodeIndex, m: MethodDecl) -> Optional[str]:
+def allowlist_in(ix: CodeIndex, m: MethodDecl) -> str | None:
     """If `m` maps its input through a fixed collection, describe it (else None)."""
     consts = {f.name: f for f in ix.type_of(m).fields if f.initializer and _CONST_COLLECTION.search(f.initializer)}
     for k, t in enumerate(m.body.splitlines()):
@@ -219,7 +218,7 @@ def allowlist_in(ix: CodeIndex, m: MethodDecl) -> Optional[str]:
     return None
 
 
-def annotation_guards(ix: CodeIndex, hop: MethodDecl, cwe: Optional[str]) -> list[GuardResult]:
+def annotation_guards(ix: CodeIndex, hop: MethodDecl, cwe: str | None) -> list[GuardResult]:
     out = []
     owner = ix.type_of(hop)
     for a in [*hop.annotations, *owner.annotations]:
@@ -247,27 +246,27 @@ def annotation_guards(ix: CodeIndex, hop: MethodDecl, cwe: Optional[str]) -> lis
 
 @dataclass
 class Matcher:
-    http_method: Optional[str]
-    patterns: Optional[list[str]]  # None = anyRequest()
+    http_method: str | None
+    patterns: list[str] | None  # None = anyRequest()
     action: str
     arg: str
     line: int
-    when: Optional[tuple[str, str]] = None  # (flag expression, property behind it) when inside an if-block
+    when: tuple[str, str] | None = None  # (flag expression, property behind it) when inside an if-block
 
 
 @dataclass
 class Chain:
     method: MethodDecl
-    scope: Optional[list[str]]  # securityMatcher patterns, None = every request
+    scope: list[str] | None  # securityMatcher patterns, None = every request
     matchers: list[Matcher]
-    condition: Optional[tuple[str, str, str]] = None  # (kind, name, wanted value)
+    condition: tuple[str, str, str] | None = None  # (kind, name, wanted value)
     condition_line: int = 0
 
 
 @dataclass
 class FilterReg:
     filter_type: TypeDecl
-    patterns: Optional[list[str]]  # None = every request
+    patterns: list[str] | None  # None = every request
     file: str
     line: int
 
@@ -276,8 +275,8 @@ class FilterReg:
 class RouteFacts:
     guards: list[GuardResult] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
-    permit_all: Optional[CodeLocation] = None
-    conditional: Optional[str] = None
+    permit_all: CodeLocation | None = None
+    conditional: str | None = None
 
 
 _RULE = re.compile(r"\b(requestMatchers|anyRequest)\s*\(([^)]*)\)\s*\.\s*(\w+)\s*\(([^)]*)\)")
@@ -287,7 +286,7 @@ def _quoted(text: str) -> list[str]:
     return re.findall(r'"([^"]*)"', text)
 
 
-def _condition(t: TypeDecl, m: MethodDecl) -> tuple[Optional[tuple[str, str, str]], int]:
+def _condition(t: TypeDecl, m: MethodDecl) -> tuple[tuple[str, str, str] | None, int]:
     for a in [*m.annotations, *t.annotations]:
         if a.name == "ConditionalOnProperty":
             name = re.search(r'(?:name|value)\s*=\s*"([^"]+)"', a.args) or re.search(r'"([^"]+)"', a.args)
@@ -304,7 +303,7 @@ def security_chains(ix: CodeIndex) -> list[Chain]:
         for m in t.methods:
             if "HttpSecurity" not in m.body or "SecurityFilterChain" not in m.body:
                 continue
-            ln = lambda pos: m.start_line + m.body.count("\n", 0, pos)  # noqa: E731
+            ln = lambda pos: m.start_line + m.body.count("\n", 0, pos)  # noqa: E731, B023 (used inside this iteration)
             scope = re.search(r"\bsecurityMatcher\s*\(([^)]*)\)", m.body)
             matchers = []
             for r in _RULE.finditer(m.body):
@@ -367,7 +366,7 @@ def ant_match(pattern: str, path: str, servlet: bool = False) -> bool:
     return re.fullmatch(rx, path) is not None
 
 
-def _chain_active(c: Chain, artifacts, profile: Optional[str]) -> Optional[bool]:
+def _chain_active(c: Chain, artifacts, profile: str | None) -> bool | None:
     if c.condition is None:
         return True
     kind, name, want = c.condition
@@ -379,7 +378,7 @@ def _chain_active(c: Chain, artifacts, profile: Optional[str]) -> Optional[bool]
     return None if got is None else got[0] == want
 
 
-def _flag_on(mt: Matcher, artifacts, profile: Optional[str]) -> Optional[bool]:
+def _flag_on(mt: Matcher, artifacts, profile: str | None) -> bool | None:
     if mt.when is None:
         return True
     expr, prop = mt.when
@@ -390,8 +389,8 @@ def _flag_on(mt: Matcher, artifacts, profile: Optional[str]) -> Optional[bool]:
     return not on if expr.startswith("!") else on
 
 
-def _matcher_for(c: Chain, verb: Optional[str], path: str, artifacts=None, profile: Optional[str] = None,
-                 unsure: Optional[list] = None) -> Optional[Matcher]:
+def _matcher_for(c: Chain, verb: str | None, path: str, artifacts=None, profile: str | None = None,
+                 unsure: list | None = None) -> Matcher | None:
     for mt in c.matchers:
         if mt.http_method and verb and mt.http_method != verb:
             continue
@@ -406,7 +405,7 @@ def _matcher_for(c: Chain, verb: Optional[str], path: str, artifacts=None, profi
     return None
 
 
-def _matcher_guard(c: Chain, mt: Matcher, cwe: Optional[str], route: str) -> tuple[Optional[GuardResult], str]:
+def _matcher_guard(c: Chain, mt: Matcher, cwe: str | None, route: str) -> tuple[GuardResult | None, str]:
     loc = CodeLocation(file_path=c.method.file, start_line=mt.line, symbol=c.method.qualified)
     rule = f"{'anyRequest()' if mt.patterns is None else 'requestMatchers(' + ', '.join(mt.patterns) + ')'}" \
            f".{mt.action}({mt.arg})"
@@ -436,8 +435,8 @@ def _matcher_guard(c: Chain, mt: Matcher, cwe: Optional[str], route: str) -> tup
                        reason=f"{where} uses a custom rule whose outcome cannot be read from the code."), "conditional"
 
 
-def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: Optional[str], artifacts=None,
-                 profile: Optional[str] = None) -> RouteFacts:
+def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=None,
+                 profile: str | None = None) -> RouteFacts:
     facts = RouteFacts()
     if not entry.route:
         return facts
@@ -499,7 +498,7 @@ def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: Optional[str], artifacts
     return facts
 
 
-def path_status_kinds(guards: list[GuardResult], cwe: Optional[str]) -> list[GuardResult]:
+def path_status_kinds(guards: list[GuardResult], cwe: str | None) -> list[GuardResult]:
     """Guards that, on their own, protect the route against this weakness."""
     want = relevant_kinds(cwe)
     return [g for g in guards if g.status is GuardStatus.PRESENT and g.kind in want]

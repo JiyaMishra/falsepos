@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 
 from proofpath.analysis.javaindex import LAMBDA_PARAM, Call, FileIndex, MethodDecl, TypeDecl, _base_type, index_source
-from proofpath.core.models import EntryPointKind
 from proofpath.analysis.repos import Snapshot
+from proofpath.core.models import EntryPointKind
 
 FRAMEWORK_PREFIXES = ("java.", "javax.", "jakarta.", "org.springframework.", "org.slf4j.", "org.junit.",
                       "org.mockito.", "org.assertj.", "com.github.tomakehurst.wiremock.", "org.hamcrest.")
@@ -55,8 +54,8 @@ class EntryPoint:
     method: MethodDecl
     kind: EntryPointKind
     label: str
-    route: Optional[str] = None
-    http_method: Optional[str] = None
+    route: str | None = None
+    http_method: str | None = None
 
 
 def mkey(m: MethodDecl) -> tuple:
@@ -85,7 +84,7 @@ class CodeIndex:
     def type_of(self, m: MethodDecl) -> TypeDecl:
         return next(t for t in self.files[m.file].types if t.name == m.class_name)
 
-    def entry_for(self, m: MethodDecl) -> Optional[EntryPoint]:
+    def entry_for(self, m: MethodDecl) -> EntryPoint | None:
         return next((e for e in self.entry_points if mkey(e.method) == mkey(m)), None)
 
     def find_method(self, qualified: str) -> list[MethodDecl]:
@@ -188,7 +187,7 @@ def _methods_named(ix: CodeIndex, types: list[TypeDecl], name: str) -> list[Meth
     return [m for t in types for m in t.methods if m.name == name and not m.is_constructor]
 
 
-def _field_type(ix: CodeIndex, t: TypeDecl, name: str) -> Optional[str]:
+def _field_type(ix: CodeIndex, t: TypeDecl, name: str) -> str | None:
     for tt in [t, *_supertypes(ix, t)]:
         for f in tt.fields:
             if f.name == name:
@@ -196,7 +195,7 @@ def _field_type(ix: CodeIndex, t: TypeDecl, name: str) -> Optional[str]:
     return None
 
 
-def _resolve(ix: CodeIndex, m: MethodDecl, call: Call) -> tuple[list[MethodDecl], Optional[Gap]]:
+def _resolve(ix: CodeIndex, m: MethodDecl, call: Call) -> tuple[list[MethodDecl], Gap | None]:
     fi = ix.files[m.file]
     me = ix.type_of(m)
     q = call.qualifier
@@ -276,7 +275,7 @@ def _route(*parts: str) -> str:
     return "/" + joined
 
 
-def _entry_point(ix: CodeIndex, m: MethodDecl) -> Optional[EntryPoint]:
+def _entry_point(ix: CodeIndex, m: MethodDecl) -> EntryPoint | None:
     t = ix.type_of(m)
     if m.is_constructor:
         return None

@@ -10,11 +10,19 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 
-from proofpath.analysis.callgraph import CodeIndex, EntryPoint, mkey
 from proofpath.analysis.authorization import path_resource_scopes
-from proofpath.analysis.guards import AUTHZ_CWES, _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
+from proofpath.analysis.callgraph import CodeIndex, EntryPoint, mkey
+from proofpath.analysis.guards import (  # noqa: F401
+    _CHECK_NAME,
+    _ENCODER_NAME,
+    AUTHZ_CWES,
+    annotation_guards,
+    denies_access,
+    hop_guards,
+    path_status_kinds,
+    route_guards,
+)
 from proofpath.analysis.javaindex import MethodDecl
 from proofpath.core.models import CodeLocation, GuardStatus, PathStatus, PathStep, PathTrace
 
@@ -85,8 +93,8 @@ def _walk(ix: CodeIndex, chain: list[MethodDecl], lines: list[int], out: list[Ra
         _walk(ix, [edge.caller, *chain], [edge.line, *lines], out, dead, state)
 
 
-def analyse_paths(ix: CodeIndex, file: str, start: int, end: Optional[int] = None, cwe: Optional[str] = None,
-                  artifacts=None, profile: Optional[str] = None) -> PathAnalysis:
+def analyse_paths(ix: CodeIndex, file: str, start: int, end: int | None = None, cwe: str | None = None,
+                  artifacts=None, profile: str | None = None) -> PathAnalysis:
     end = end or start
     targets, note = find_targets(ix, file, start, end)
     raw: list[RawPath] = []
@@ -120,7 +128,7 @@ def _flagged_span(ix: CodeIndex, t: MethodDecl, start: int, end: int) -> tuple[i
 # ---------------------------------------------------------------------- per-path checks
 
 
-def _to_trace(ix: CodeIndex, r: RawPath, cwe: Optional[str], artifacts, profile: Optional[str]) -> PathTrace:
+def _to_trace(ix: CodeIndex, r: RawPath, cwe: str | None, artifacts, profile: str | None) -> PathTrace:
     steps, guards, gaps = [], [], []
     scopes = (path_resource_scopes(ix, r.hops, r.lines, r.target_end)
               if cwe is None or str(cwe) in AUTHZ_CWES else [None] * len(r.hops))

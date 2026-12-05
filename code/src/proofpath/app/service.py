@@ -9,16 +9,15 @@ from __future__ import annotations
 import threading
 import uuid
 from dataclasses import dataclass, field
-from typing import Optional
+from datetime import UTC, datetime
+from typing import ClassVar
 
-from proofpath.app.audit import AuditLog
 from proofpath.analysis.context import Workspace, load_all_findings
-from proofpath.ingest.enrich import app_lookup
-from proofpath.ingest.findings import LoadResult, flag_duplicates, load_text
-from datetime import datetime, timezone
-
+from proofpath.app.audit import AuditLog
 from proofpath.core.models import Finding, Review, ReviewAction, Severity, VerdictLabel
 from proofpath.decision.verdict import Analysis, analyse
+from proofpath.ingest.enrich import app_lookup
+from proofpath.ingest.findings import LoadResult, flag_duplicates, load_text
 
 # Time-saved estimate (F6). Clearly labelled as an estimate everywhere it is shown.
 ESTIMATE = {
@@ -39,9 +38,9 @@ class Job:
     job_id: str
     total: int
     done: int = 0
-    current: Optional[str] = None
+    current: str | None = None
     status: str = "running"  # running | done | failed
-    error: Optional[str] = None
+    error: str | None = None
 
     def view(self) -> dict:
         return {"job_id": self.job_id, "total": self.total, "done": self.done, "current": self.current,
@@ -104,7 +103,7 @@ class Service:
 
     # ------------------------------------------------------------------ analysis (F4)
 
-    def start_analysis(self, ids: Optional[list[str]] = None, background: bool = True) -> Job:
+    def start_analysis(self, ids: list[str] | None = None, background: bool = True) -> Job:
         todo = sorted(ids or self.findings)
         unknown = [i for i in todo if i not in self.findings]
         if unknown:
@@ -198,17 +197,17 @@ class Service:
 
     # ------------------------------------------------------------------ review (F13, F16)
 
-    BUTTONS = {"accept recommendation": ReviewAction.ACCEPT, "override recommendation": ReviewAction.EDIT,
+    BUTTONS: ClassVar[dict[str, ReviewAction]] = {"accept recommendation": ReviewAction.ACCEPT, "override recommendation": ReviewAction.EDIT,
                "needs further review": ReviewAction.NEEDS_REVIEW}
 
-    def review(self, fid: str, action: str, reviewer: str, final_label: Optional[str] = None,
+    def review(self, fid: str, action: str, reviewer: str, final_label: str | None = None,
                notes: str = "") -> Review:
         """Record a human decision. The only way a finding gets a final outcome (nothing auto-closes)."""
         a = self.analysis(fid)
         act = self.BUTTONS.get(action.strip().lower()) or ReviewAction(action.strip().upper())
         r = Review(finding_id=fid, action=act, reviewer=reviewer, recommended_label=a.verdict.label,
                    final_label=VerdictLabel.from_any(final_label) if final_label else None, notes=notes,
-                   timestamp=datetime.now(timezone.utc))
+                   timestamp=datetime.now(UTC))
         with self.lock:
             self.reviews.setdefault(fid, []).append(r)
         self.on_reviewed(r)
@@ -230,9 +229,9 @@ class Service:
                 "agrees_with_recommendation": last.final_label == last.recommended_label if last.is_final else None,
                 "count": len(hist)}
 
-    def list(self, verdict: Optional[str] = None, severity: Optional[str] = None, cwe: Optional[str] = None,
-             app: Optional[str] = None, scan_type: Optional[str] = None, q: Optional[str] = None,
-             review: Optional[str] = None, sort: str = "risk") -> list[dict]:
+    def list(self, verdict: str | None = None, severity: str | None = None, cwe: str | None = None,
+             app: str | None = None, scan_type: str | None = None, q: str | None = None,
+             review: str | None = None, sort: str = "risk") -> list[dict]:
         rows = [self.row(f) for f in self.findings.values()]
         if verdict:
             rows = [r for r in rows if (r["verdict"] or "NONE") == VerdictLabel.from_any(verdict).value]
@@ -307,7 +306,7 @@ class Service:
                                                    "after": out["after"]["label"], "saved": False})
         return out
 
-    def whatif_suggest(self, fid: str) -> Optional[dict]:
+    def whatif_suggest(self, fid: str) -> dict | None:
         from proofpath.decision.whatif import suggest
         return suggest(self.ws, self.analysis(fid))
 

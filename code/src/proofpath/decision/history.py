@@ -6,7 +6,6 @@ import json
 import zipfile
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Optional
 
 import yaml
 
@@ -24,7 +23,7 @@ class PastCase:
     rule: str
     when: tuple[str, ...]  # "matched" or disqualifier ids
     detail: str
-    unless: Optional[str] = None  # a rule whose clean match means the deciding detail is absent
+    unless: str | None = None  # a rule whose clean match means the deciding detail is absent
 
 
 @dataclass(frozen=True)
@@ -37,7 +36,7 @@ class HistoryMatch:
 
 
 @lru_cache(maxsize=1)
-def load_history(zip_path: Optional[str] = None) -> tuple[PastCase, ...]:
+def load_history(zip_path: str | None = None) -> tuple[PastCase, ...]:
     mapping = yaml.safe_load((DATA_DIR / "history_map.yaml").read_text())["cases"]
     catalogue = yaml.safe_load((DATA_DIR / "rule_catalogue.yaml").read_text())
     rule_cwes = {r["id"]: {str(c) for c in r.get("applies_to_cwe", [])} for r in catalogue.get("rules", [])}
@@ -61,7 +60,7 @@ def load_history(zip_path: Optional[str] = None) -> tuple[PastCase, ...]:
     return tuple(out)
 
 
-def _reading_for(m: Optional[dict], cwe: str, disp: VerdictLabel, rule_cwes: dict) -> Optional[dict]:
+def _reading_for(m: dict | None, cwe: str, disp: VerdictLabel, rule_cwes: dict) -> dict | None:
     """The team's reading of a past case, only if it still fits that case: the rule covers the case's
     CWE, and a "matched" reading belongs to a false-positive precedent (a disqualifier to any other).
     Past cases are keyed by id, so another dataset that reuses ids with different content is not misread."""
@@ -75,7 +74,7 @@ def _reading_for(m: Optional[dict], cwe: str, disp: VerdictLabel, rule_cwes: dic
     return m
 
 
-def _present(case: PastCase, results: dict[str, RuleResult]) -> Optional[bool]:
+def _present(case: PastCase, results: dict[str, RuleResult]) -> bool | None:
     r = results.get(case.rule) if case.rule else None
     if r is None:
         return None
@@ -87,7 +86,7 @@ def _present(case: PastCase, results: dict[str, RuleResult]) -> Optional[bool]:
     return any(d in r.disqualifiers_found for d in case.when)
 
 
-def compare_history(cwe: Optional[str], rule_results: list[RuleResult]) -> list[HistoryMatch]:
+def compare_history(cwe: str | None, rule_results: list[RuleResult]) -> list[HistoryMatch]:
     results = {r.rule_id: r for r in rule_results}
     out = []
     for c in load_history():

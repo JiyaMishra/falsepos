@@ -45,7 +45,7 @@ def test_thresholds_must_be_ordered():
 def test_guard_cannot_be_weaker_than_the_fp_band():
     raw = copy.deepcopy(FP_RAW)
     raw["thresholds"]["guard"]["low_reference_score"] = 40
-    with pytest.raises(ValidationError, match="guard.low_reference_score"):
+    with pytest.raises(ValidationError, match=r"guard\.low_reference_score"):
         FpConfig.model_validate(raw)
 
 

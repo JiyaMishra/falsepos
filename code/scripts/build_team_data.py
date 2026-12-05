@@ -25,7 +25,9 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from proofpath.core.datapaths import DATA_DIR as DATA, REPOS_DIR as REPOS, official_zip  # noqa: E402
+from proofpath.core.datapaths import DATA_DIR as DATA
+from proofpath.core.datapaths import REPOS_DIR as REPOS
+from proofpath.core.datapaths import official_zip
 
 PROVENANCE = "team-created synthetic (T35)"
 

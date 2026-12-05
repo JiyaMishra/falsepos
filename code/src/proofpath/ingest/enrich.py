@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional, Protocol
+from typing import Protocol
 
 from proofpath.core.models import AppContext, Finding, RepositoryMapping, Verification
 from proofpath.core.schemas import InventoryFile
@@ -13,22 +13,22 @@ class SnapshotView(Protocol):
     """What enrichment needs from a code snapshot (implemented by the repo registry, task 4.1)."""
 
     snapshot_id: str
-    commit: Optional[str]
-    branch: Optional[str]
+    commit: str | None
+    branch: str | None
 
-    def line_count(self, path: str) -> Optional[int]:  # None = file not in snapshot
+    def line_count(self, path: str) -> int | None:  # None = file not in snapshot
         ...
 
 
 @dataclass
 class Enriched:
     finding: Finding
-    context: Optional[AppContext]
+    context: AppContext | None
     verification: Verification
     context_found_via: str = ""  # "application_id", "repository mapping" or ""
 
 
-def _find_context(finding: Finding, inventory: InventoryFile) -> tuple[Optional[AppContext], Optional[RepositoryMapping], str]:
+def _find_context(finding: Finding, inventory: InventoryFile) -> tuple[AppContext | None, RepositoryMapping | None, str]:
     apps = inventory.by_id()
     if finding.application_id and finding.application_id in apps:
         app = apps[finding.application_id]
@@ -42,7 +42,7 @@ def _find_context(finding: Finding, inventory: InventoryFile) -> tuple[Optional[
     return None, None, ""
 
 
-def _compare(name: str, reported: Optional[str], expected: dict[str, Optional[str]], notes: dict) -> Optional[bool]:
+def _compare(name: str, reported: str | None, expected: dict[str, str | None], notes: dict) -> bool | None:
     if not reported:
         notes[name] = f"The scanner did not report a {name}."
         return None
@@ -58,7 +58,7 @@ def _compare(name: str, reported: Optional[str], expected: dict[str, Optional[st
     return True
 
 
-def enrich(finding: Finding, inventory: InventoryFile, snapshot: Optional[SnapshotView] = None) -> Enriched:
+def enrich(finding: Finding, inventory: InventoryFile, snapshot: SnapshotView | None = None) -> Enriched:
     notes: dict[str, str] = {}
     context, mapping, via = _find_context(finding, inventory)
 
@@ -93,7 +93,7 @@ def enrich(finding: Finding, inventory: InventoryFile, snapshot: Optional[Snapsh
     return Enriched(finding=finding, context=context, verification=verification, context_found_via=via)
 
 
-def _check_location(finding: Finding, snapshot: Optional[SnapshotView], notes: dict) -> Optional[bool]:
+def _check_location(finding: Finding, snapshot: SnapshotView | None, notes: dict) -> bool | None:
     if snapshot is None:
         notes["scanner_location"] = "No code snapshot loaded for this finding."
         return None
@@ -120,7 +120,7 @@ class AppView:
     """Everything known about one application (plan task 3.3)."""
 
     app_id: str
-    context: Optional[AppContext]
+    context: AppContext | None
     findings: list[Finding] = field(default_factory=list)
 
     @property

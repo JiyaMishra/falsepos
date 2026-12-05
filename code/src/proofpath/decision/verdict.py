@@ -7,11 +7,21 @@ sentence saying why and one saying what would change it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 from proofpath.analysis.guards import AUTHZ_CWES
-from proofpath.core.models import (CodeLocation, Verdict, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
-                              VerdictLabel)
+from proofpath.core.models import (
+    CodeLocation,
+    Evidence,
+    EvidenceRole,
+    GuardKind,
+    GuardStatus,
+    PathStatus,
+    ScoreBreakdown,
+    Stance,
+    Verdict,
+    VerdictLabel,
+    Verification,
+)
 from proofpath.core.schemas import FpThresholds
 from proofpath.decision.scoring import Signals
 
@@ -23,7 +33,7 @@ class Decision:
     basis: str  # guard | proven_fp | unguarded_route | contradicted | mixed | open_gap | middle
 
 
-def valid_proof(s: Signals) -> Optional[str]:
+def valid_proof(s: Signals) -> str | None:
     """Concrete proof the finding is real: a fully resolved unguarded route, or (for weaknesses
     decided by rule evidence) contradicting evidence with nothing supporting the false-positive idea."""
     if not s.pathless:
@@ -105,7 +115,7 @@ def proof_text(s: Signals, d: Decision) -> str:
     return f"Named gap: {gap}" if gap else "Named gap: the evidence found points both ways and does not settle it."
 
 
-def named_gap(s: Signals) -> Optional[str]:
+def named_gap(s: Signals) -> str | None:
     gaps = s.all_gaps()
     if gaps:
         return gaps[0]
@@ -159,7 +169,7 @@ def why_sentence(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdow
 
 @dataclass
 class Analysis:
-    verdict: "Verdict"
+    verdict: Verdict
     investigation: object
     signals: Signals
     history: list
@@ -168,12 +178,12 @@ class Analysis:
 
 def analyse(ws, finding, fp_cfg=None, ref_cfg=None) -> Analysis:
     """Run the whole deterministic pipeline for one finding."""
-    from proofpath.decision.history import compare_history
     from proofpath.core.models import Verdict
-    from proofpath.rules.engine import run_rules
     from proofpath.core.schemas import load_fp_config, load_ref_config
+    from proofpath.decision.history import compare_history
     from proofpath.decision.scoring import fp_confidence, ref_score, signals_from
     from proofpath.decision.seal import seal, seal_parts
+    from proofpath.rules.engine import run_rules
 
     fp_cfg = fp_cfg or load_fp_config()
     ref_cfg = ref_cfg or load_ref_config()
@@ -210,10 +220,10 @@ class Flip:
     fp_after: float
     ref_before: float
     ref_after: float
-    alternative: Optional["Flip"] = None  # for a gap: what happens if the fact goes the other way
+    alternative: Flip | None = None  # for a gap: what happens if the fact goes the other way
 
     def sentence(self, label: VerdictLabel) -> str:
-        def one(f: "Flip") -> str:
+        def one(f: Flip) -> str:
             change = "would not change the verdict" if f.label_after is label else \
                 f"would make it {f.label_after.plain_label.lower()}"
             return (f"{f.fact} {change} (FP confidence {f.fp_before:.0f} → {f.fp_after:.0f}, "
@@ -232,6 +242,7 @@ def _hypothetical_guard(step):
 
 def _rescore(s: Signals, fp_cfg, ref_cfg, **changes) -> tuple[Signals, ScoreBreakdown, ScoreBreakdown, Decision]:
     from dataclasses import replace
+
     from proofpath.decision.scoring import fp_confidence, ref_score
     s2 = replace(s, **changes)
     fp, ref = fp_confidence(s2, fp_cfg), ref_score(s2, ref_cfg)

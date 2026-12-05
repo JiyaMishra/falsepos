@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -56,7 +56,7 @@ class InventoryFile(_Strict):
     applications: list[AppContext]
 
     @model_validator(mode="after")
-    def _unique_ids(self) -> "InventoryFile":
+    def _unique_ids(self) -> InventoryFile:
         ids = [a.app_id for a in self.applications]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate app_id in inventory")
@@ -164,7 +164,7 @@ class CatalogueRule(_Strict):
                 raise ValueError(f"CWE entries must be digits or '*', got {v!r}")
         return values
 
-    def applies_to(self, cwe: Optional[str]) -> bool:
+    def applies_to(self, cwe: str | None) -> bool:
         if cwe is None:
             return False
         if cwe in self.excludes_cwe:
@@ -178,7 +178,7 @@ class RuleCatalogue(_Strict):
     rules: list[CatalogueRule]
 
     @model_validator(mode="after")
-    def _complete(self) -> "RuleCatalogue":
+    def _complete(self) -> RuleCatalogue:
         missing = set(RuleFamily) - set(self.families)
         if missing:
             raise ValueError(f"families not described: {sorted(m.value for m in missing)}")
@@ -224,7 +224,7 @@ class UnverifiedPenalty(_Strict):
     deployment_profile_when_config_rule: float = Field(lt=0)
 
     @model_validator(mode="after")
-    def _covers_all_checks(self) -> "UnverifiedPenalty":
+    def _covers_all_checks(self) -> UnverifiedPenalty:
         from proofpath.core.models import Verification
 
         missing = set(Verification.CHECKS) - set(self.items)
@@ -251,7 +251,7 @@ class FpThresholds(_Strict):
     guard: _Guard
 
     @model_validator(mode="after")
-    def _ordered(self) -> "FpThresholds":
+    def _ordered(self) -> FpThresholds:
         if self.likely_valid.max_fp_confidence >= self.likely_false_positive.min_fp_confidence:
             raise ValueError("likely_valid.max_fp_confidence must be below likely_false_positive.min_fp_confidence")
         # The guard must catch everything the FP band would otherwise let through on weak evidence.
@@ -285,7 +285,7 @@ class FpConfig(_Strict):
     thresholds: FpThresholds
 
     @model_validator(mode="after")
-    def _check(self) -> "FpConfig":
+    def _check(self) -> FpConfig:
         _weights_sum_to_100(self.factors)
         return self
 
@@ -300,7 +300,7 @@ class RefConfig(_Strict):
     evidence_requirements: dict[str, list[str]]
 
     @model_validator(mode="after")
-    def _check(self) -> "RefConfig":
+    def _check(self) -> RefConfig:
         _weights_sum_to_100(self.factors)
         for key in ("open_unknown", "unresolved_citation"):
             if key not in self.penalties:
@@ -326,7 +326,7 @@ class Label(_Strict):
     finding_id: str
     label: VerdictLabel
     planted_pattern: str
-    duplicate_of: Optional[str] = None
+    duplicate_of: str | None = None
     rationale: str = Field(min_length=10)
     deciding_files: list[str]
 

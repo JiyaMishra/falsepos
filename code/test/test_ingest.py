@@ -1,13 +1,13 @@
 """Plan task 3.1: loaders, field mapping, malformed rows, duplicates."""
 
-from fixtures import needs_official
 import json
 
 import pytest
 
+from fixtures import needs_official
 from proofpath.core.datapaths import DATA_DIR, official_zip
-from proofpath.ingest.findings import load_file, load_official_zip, load_text
 from proofpath.core.models import FindingSource
+from proofpath.ingest.findings import load_file, load_official_zip, load_text
 
 
 @needs_official
@@ -51,7 +51,7 @@ def test_malformed_rows_get_clear_errors_and_good_rows_still_load():
 def test_file_level_errors():
     with pytest.raises(ValueError, match="not valid JSON"):
         load_text("{oops", "x.json")
-    with pytest.raises(ValueError, match="only .json and .csv"):
+    with pytest.raises(ValueError, match=r"only \.json and \.csv"):
         load_text("", "x.xlsx")
     with pytest.raises(ValueError, match="header"):
         load_text("a,b\n1,2\n", "x.csv")

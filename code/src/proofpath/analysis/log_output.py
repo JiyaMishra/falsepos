@@ -5,7 +5,6 @@ import re
 from proofpath.analysis.callgraph import CodeIndex, mkey
 from proofpath.analysis.javaindex import MethodDecl, javalang
 
-
 tree = javalang.tree if javalang else None
 _CARD_OR_ACCOUNT = re.compile(r"card_?number|account_?number|^pan$", re.I)
 

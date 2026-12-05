@@ -1,7 +1,6 @@
 """Plan task 6.8: reproducibility seal."""
 
 from fixtures import investigate
-
 from proofpath.core.schemas import load_fp_config, load_ref_config
 from proofpath.decision.seal import seal, seal_parts
 from proofpath.decision.verdict import analyse

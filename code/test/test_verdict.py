@@ -2,9 +2,7 @@
 
 import pytest
 
-from fixtures import needs_official
-from fixtures import investigate
-
+from fixtures import investigate, needs_official
 from proofpath.analysis.context import Workspace, load_all_findings
 from proofpath.core.models import VerdictLabel
 from proofpath.decision.verdict import analyse

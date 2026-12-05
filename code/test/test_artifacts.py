@@ -1,10 +1,17 @@
 """Plan task 4.6: config files, test paths, dependency manifests, version comparison."""
 
-from fixtures import needs_official
 import pytest
 
-from proofpath.analysis.artifacts import (classify, compare_version, is_test_path, parse_package_json, parse_requirements,
-                                 scan_artifacts, version_tuple)
+from fixtures import needs_official
+from proofpath.analysis.artifacts import (
+    classify,
+    compare_version,
+    is_test_path,
+    parse_package_json,
+    parse_requirements,
+    scan_artifacts,
+    version_tuple,
+)
 from proofpath.analysis.repos import RepoRegistry
 
 REG = RepoRegistry()

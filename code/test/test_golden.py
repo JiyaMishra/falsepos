@@ -1,10 +1,10 @@
 """Plan task 6.9: golden values. Same input, same score, same verdict, same seal."""
 
-from fixtures import needs_official
 import hashlib
 
 import pytest
 
+from fixtures import needs_official
 from proofpath.analysis.context import Workspace, load_all_findings
 from proofpath.core.models import VerdictLabel as V
 from proofpath.decision.verdict import analyse

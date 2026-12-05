@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse
-
-from proofpath.app.export import package, to_html, to_json, to_markdown
 from pydantic import BaseModel
 
 from proofpath.analysis.repos import UnsafePathError
+from proofpath.app.export import package, to_html, to_json, to_markdown
 from proofpath.app.service import Service
 
 router = APIRouter(prefix="/api")
@@ -27,7 +25,7 @@ def _404(e: KeyError):
 
 
 class AnalyseRequest(BaseModel):
-    finding_ids: Optional[list[str]] = None
+    finding_ids: list[str] | None = None
 
 
 @router.post("/demo")
@@ -63,7 +61,7 @@ def repos():
 
 class LocalFolderRequest(BaseModel):
     path: str
-    name: Optional[str] = None  # snapshot id; use the repository name your findings carry
+    name: str | None = None  # snapshot id; use the repository name your findings carry
 
 
 @router.get("/local")
@@ -106,6 +104,7 @@ def upload_code(req: CodeUpload):
     """Add the source of one repository from a zip. Held in memory; never written or run. Re-scan is only offered, never started."""
     import base64
     import binascii
+
     from proofpath.ingest.uploadcode import MAX_ZIP_BYTES, BadArchiveError, ZipUploadSnapshot
     name = req.name.strip()
     if len(req.content_base64) > MAX_ZIP_BYTES * 4 // 3 + 16:
@@ -154,9 +153,9 @@ def progress(job_id: str):
 
 
 @router.get("/findings")
-def findings(verdict: Optional[str] = None, severity: Optional[str] = None, cwe: Optional[str] = None,
-             app: Optional[str] = None, scan_type: Optional[str] = None, q: Optional[str] = None,
-             review: Optional[str] = None, sort: str = "risk"):
+def findings(verdict: str | None = None, severity: str | None = None, cwe: str | None = None,
+             app: str | None = None, scan_type: str | None = None, q: str | None = None,
+             review: str | None = None, sort: str = "risk"):
     try:
         return svc().list(verdict, severity, cwe, app, scan_type, q, review, sort)
     except ValueError as e:
@@ -209,7 +208,7 @@ def whatif_suggest(fid: str):
 class ReviewRequest(BaseModel):
     action: str  # ACCEPT | REJECT | EDIT | NEEDS_REVIEW, or the official button text
     reviewer: str
-    final_label: Optional[str] = None
+    final_label: str | None = None
     notes: str = ""
 
 
@@ -251,7 +250,7 @@ def export(fid: str, format: str = "json"):
 
 
 @router.get("/audit")
-def audit(finding_id: Optional[str] = None):
+def audit(finding_id: str | None = None):
     return [e.model_dump(mode="json") for e in svc().audit.events(finding_id)]
 
 

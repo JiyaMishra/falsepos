@@ -1,14 +1,14 @@
 """Plan task 7.1: API endpoints (upload, context, repos, analyse with progress, findings, detail, dashboard)."""
 
-from fixtures import needs_official
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fixtures import needs_official
 from proofpath.app import api
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 
 @pytest.fixture()

@@ -1,12 +1,12 @@
 """Plan task 5.2: guard detection per path, each source on a small inline fixture."""
 
 import pytest
-from fixtures import Mem, investigate
 
+from fixtures import Mem, investigate
 from proofpath.analysis.artifacts import scan_artifacts
 from proofpath.analysis.callgraph import build_index
-from proofpath.core.models import GuardKind, GuardStatus, PathStatus, VerdictLabel
 from proofpath.analysis.paths import analyse_paths
+from proofpath.core.models import GuardKind, GuardStatus, PathStatus, VerdictLabel
 
 CTRL = """package a;
 @RestController class Api {{

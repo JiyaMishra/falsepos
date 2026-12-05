@@ -4,37 +4,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Optional
 
 from proofpath.analysis.artifacts import Artifacts, scan_artifacts
 from proofpath.analysis.callgraph import CodeIndex, build_index
-from proofpath.core.datapaths import DATA_DIR
-from proofpath.ingest.enrich import Enriched, enrich
-from proofpath.ingest.findings import LoadResult, load_file, load_official_zip
 from proofpath.analysis.javaindex import MethodDecl
-from proofpath.core.models import CodeLocation, Finding
 from proofpath.analysis.paths import PathAnalysis, analyse_paths
 from proofpath.analysis.repos import Location, RepoRegistry, Snapshot, locate
+from proofpath.core.datapaths import DATA_DIR
+from proofpath.core.models import CodeLocation, Finding
 from proofpath.core.schemas import InventoryFile, RuleCatalogue, load_inventory, load_rule_catalogue
+from proofpath.ingest.enrich import Enriched, enrich
+from proofpath.ingest.findings import LoadResult, load_file, load_official_zip
 
 
 @dataclass
 class Investigation:
     finding: Finding
-    snapshot: Optional[Snapshot]
-    index: Optional[CodeIndex]
-    artifacts: Optional[Artifacts]
+    snapshot: Snapshot | None
+    index: CodeIndex | None
+    artifacts: Artifacts | None
     enriched: Enriched
     location: Location
-    paths: Optional[PathAnalysis]
-    workspace: "Workspace" = field(repr=False, default=None)
+    paths: PathAnalysis | None
+    workspace: Workspace = field(repr=False, default=None)
 
     @property
-    def cwe(self) -> Optional[str]:
+    def cwe(self) -> str | None:
         return self.finding.cwe
 
     @property
-    def file(self) -> Optional[str]:
+    def file(self) -> str | None:
         return self.finding.file_path
 
     @property
@@ -66,12 +65,12 @@ class Investigation:
         return self.paths.targets if self.paths else []
 
     @property
-    def profile(self) -> Optional[str]:
+    def profile(self) -> str | None:
         ctx = self.enriched.context
         return ctx.deployment_profile if ctx else None
 
-    def loc(self, file: Optional[str] = None, start: Optional[int] = None, end: Optional[int] = None,
-            symbol: Optional[str] = None) -> CodeLocation:
+    def loc(self, file: str | None = None, start: int | None = None, end: int | None = None,
+            symbol: str | None = None) -> CodeLocation:
         return CodeLocation(file_path=file or self.file or "(unknown)", start_line=start or None,
                             end_line=(end if end and start and end >= start else None), symbol=symbol)
 
@@ -84,8 +83,8 @@ class Investigation:
 class Workspace:
     """Loaded data plus per-snapshot caches. Read-only: nothing here writes to the samples."""
 
-    def __init__(self, registry: Optional[RepoRegistry] = None, inventory: Optional[InventoryFile] = None,
-                 catalogue: Optional[RuleCatalogue] = None):
+    def __init__(self, registry: RepoRegistry | None = None, inventory: InventoryFile | None = None,
+                 catalogue: RuleCatalogue | None = None):
         self.registry = registry or RepoRegistry()
         self.inventory = inventory or load_inventory()
         self.catalogue = catalogue or load_rule_catalogue()

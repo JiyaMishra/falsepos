@@ -45,7 +45,7 @@ def investigate(files: dict[str, str], file: str, start: int, end: int | None = 
 
 
 def rule(files, file, start, end=None, rule_id="", **kw):
-    from proofpath.rules.engine import Builder, CHECKS
+    from proofpath.rules.engine import CHECKS, Builder
 
     inv, ws = investigate(files, file, start, end, **kw)
     r = next(x for x in ws.catalogue.rules if x.id == rule_id)

@@ -1,13 +1,11 @@
 """Plan tasks 6.1-6.3: score receipts."""
 
-from fixtures import needs_official
-from fixtures import investigate
-
+from fixtures import investigate, needs_official
 from proofpath.analysis.context import Workspace, load_all_findings
-from proofpath.decision.history import compare_history
-from proofpath.rules.engine import run_rules
 from proofpath.core.schemas import load_fp_config
+from proofpath.decision.history import compare_history
 from proofpath.decision.scoring import fp_confidence, signals_from
+from proofpath.rules.engine import run_rules
 from test_rule_checks import API, AUTHZ
 
 CFG = load_fp_config()

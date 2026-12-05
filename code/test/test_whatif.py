@@ -1,12 +1,12 @@
 """Task 8.9: live flip demo. In-memory only, fast, logged, and it never changes stored results or files."""
 
-from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
+from fixtures import needs_official
 from proofpath.app import api
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 
 @pytest.fixture()

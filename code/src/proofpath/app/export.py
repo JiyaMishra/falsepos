@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import html
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from proofpath import __version__
 from proofpath.core.models import VerdictLabel
-
 
 
 def next_action(label: VerdictLabel, review: dict, verdict: dict) -> str:
@@ -57,7 +56,7 @@ def package(svc, fid: str) -> dict:
     return {
         "title": f"Evidence package: {fid}",
         "generated_by": f"ProofPath {__version__} (deterministic; no AI model)",
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "finding": d["finding"],
         "context": d["context"], "context_missing": d["context_missing"], "verification": d["verification"],
         "recommendation": {"label": label.value, "plain": label.plain_label, "official_value": label.official_value,

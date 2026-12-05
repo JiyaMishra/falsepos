@@ -7,7 +7,7 @@ missing information. Checks reason from the code; nothing is keyed to a particul
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from proofpath.analysis.context import Investigation
 from proofpath.core.models import CodeLocation, Evidence, EvidenceRole, RuleResult, Stance
@@ -37,7 +37,7 @@ class Builder:
         self.extra_assumptions: list[str] = []
         self.notes: list[str] = []
 
-    def require(self, req_id: str, ok: bool, location: Optional[CodeLocation] = None, why: str = "",
+    def require(self, req_id: str, ok: bool, location: CodeLocation | None = None, why: str = "",
                 role: EvidenceRole = EvidenceRole.CONTROL_PRESENT, construct: str = "") -> bool:
         if req_id not in self.met:
             raise KeyError(f"{self.rule.id} has no required evidence {req_id!r}")

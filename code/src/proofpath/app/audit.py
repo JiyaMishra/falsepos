@@ -8,15 +8,15 @@ from __future__ import annotations
 
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from proofpath.core.models import GENESIS_HASH, AuditEvent
 
 
 class AuditLog:
-    def __init__(self, path: Optional[str] = None):
+    def __init__(self, path: str | None = None):
         self._events: list[AuditEvent] = []
         self._lock = threading.Lock()
         self.path = Path(path) if path else (Path(os.environ["PROOFPATH_AUDIT_FILE"])
@@ -24,11 +24,11 @@ class AuditLog:
         if self.path and self.path.is_file():
             self._events = [AuditEvent.model_validate_json(x) for x in self.path.read_text().splitlines() if x.strip()]
 
-    def append(self, actor: str, action: str, finding_id: Optional[str] = None,
-               payload: Optional[dict[str, Any]] = None) -> AuditEvent:
+    def append(self, actor: str, action: str, finding_id: str | None = None,
+               payload: dict[str, Any] | None = None) -> AuditEvent:
         with self._lock:
             prev = self._events[-1].hash if self._events else GENESIS_HASH
-            e = AuditEvent(seq=len(self._events), timestamp=datetime.now(timezone.utc), actor=actor, action=action,
+            e = AuditEvent(seq=len(self._events), timestamp=datetime.now(UTC), actor=actor, action=action,
                            finding_id=finding_id, payload=payload or {}, prev_hash=prev).sealed()
             self._events.append(e)
             if self.path:
@@ -36,7 +36,7 @@ class AuditLog:
                     fh.write(e.model_dump_json() + "\n")
             return e
 
-    def events(self, finding_id: Optional[str] = None) -> list[AuditEvent]:
+    def events(self, finding_id: str | None = None) -> list[AuditEvent]:
         return [e for e in self._events if finding_id is None or e.finding_id == finding_id]
 
     def verify(self) -> dict:

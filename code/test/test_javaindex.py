@@ -1,9 +1,9 @@
 """Plan task 4.2: Java indexer."""
 
-from fixtures import needs_official
 import pytest
 
 import proofpath.analysis.javaindex as J
+from fixtures import needs_official
 from proofpath.analysis.javaindex import Annotation, index_source, strip_code
 from proofpath.analysis.repos import RepoRegistry
 

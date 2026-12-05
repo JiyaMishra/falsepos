@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Optional
 
 from proofpath.analysis.repos import Snapshot, UnsafePathError
 
@@ -49,7 +48,7 @@ def validate_local_root(path: str) -> Path:
     return root
 
 
-def read_git_head(root: Path) -> tuple[Optional[str], Optional[str]]:
+def read_git_head(root: Path) -> tuple[str | None, str | None]:
     """(commit, branch) from .git/HEAD and its ref file. Plain file reads only; git is never run."""
     head = root / ".git" / "HEAD"
     try:
@@ -76,13 +75,13 @@ def read_git_head(root: Path) -> tuple[Optional[str], Optional[str]]:
 
 
 class LocalFolderSnapshot(Snapshot):
-    def __init__(self, root: Path, snapshot_id: Optional[str] = None):
+    def __init__(self, root: Path, snapshot_id: str | None = None):
         self.root = root.resolve()
         self.snapshot_id = (snapshot_id or self.root.name).strip()
         self.commit, self.branch = read_git_head(self.root)
         self.skipped: dict[str, int] = {"secret_like": 0, "too_large": 0, "other_type": 0}
         self.truncated = False
-        self._cache: dict[str, Optional[str]] = {}
+        self._cache: dict[str, str | None] = {}
         self._files = self._walk()
 
     def _walk(self) -> list[str]:
@@ -114,14 +113,14 @@ class LocalFolderSnapshot(Snapshot):
     def files(self) -> list[str]:
         return list(self._files)
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         if rel not in self._files:
             return None
         target = (self.root / rel).resolve()
         if not target.is_relative_to(self.root):
             raise UnsafePathError(f"{rel!r} resolves outside the folder")
         try:
-            with open(target, "r", encoding="utf-8") as fh:  # read-only
+            with open(target, encoding="utf-8") as fh:  # read-only
                 return fh.read()
         except UnicodeDecodeError:
             return None

@@ -8,12 +8,21 @@ Deterministic: same signals and config, same numbers.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
 
-from proofpath.decision.history import HistoryMatch
-from proofpath.core.models import (Evidence, GuardStatus, PathStatus, PathTrace, RuleFamily, RuleResult, ScoreBreakdown, ScoreFactor,
-                              Verification, VerdictLabel)
+from proofpath.core.models import (
+    Evidence,
+    GuardStatus,
+    PathStatus,
+    PathTrace,
+    RuleFamily,
+    RuleResult,
+    ScoreBreakdown,
+    ScoreFactor,
+    VerdictLabel,
+    Verification,
+)
 from proofpath.core.schemas import FpConfig, RefConfig
+from proofpath.decision.history import HistoryMatch
 
 # Weaknesses decided by rule evidence (config, manifest, literal, logged object), not by route guards.
 PATHLESS_CWES = {"798", "259", "321", "1395", "1104", "937", "209", "215", "489", "200", "532", "312", "434"}
@@ -29,7 +38,7 @@ MAX_SUPPORT = 35.0  # highest rule support weight in the catalogue
 
 @dataclass
 class Signals:
-    cwe: Optional[str]
+    cwe: str | None
     paths: list[PathTrace]
     targets: list[str]  # qualified names of the flagged method(s)
     rules: list[RuleResult]
@@ -68,11 +77,11 @@ class Signals:
                      if any(x.rule_id == rid and x.matched and not x.contradictions for x in self.rules)}
         return [c for c in r.contradictions if c.rule_ref not in explained]
 
-    def affected_production_version(self) -> Optional[Evidence]:
+    def affected_production_version(self) -> Evidence | None:
         return next((c for r in self.rules if r.rule_id == "FP-DEP-001"
                      for c in r.contradictions if c.rule_ref == "version_matches"), None)
 
-    def request_value_in_sql(self) -> Optional[Evidence]:
+    def request_value_in_sql(self) -> Evidence | None:
         return next((c for r in self.rules if r.rule_id == "FP-SAN-002"
                      for c in r.contradictions if c.rule_ref == "request_value_in_sql"), None)
 
@@ -87,7 +96,7 @@ class Signals:
         return not self.paths and any(self.clean(r) for r in self.rules
                                       if r.family in (RuleFamily.DEAD_CODE, RuleFamily.TEST_ONLY))
 
-    def best_rule(self) -> Optional[RuleResult]:
+    def best_rule(self) -> RuleResult | None:
         scored = [(self.rule_value(r), r.rule_id, r) for r in self.rules if self.in_play(r)]
         best = max(scored, key=lambda x: (x[0], x[1]), default=None)
         return best[2] if best and best[0] > 0 else None
@@ -260,7 +269,7 @@ def ref_score(s: Signals, cfg: RefConfig) -> ScoreBreakdown:
     return ScoreBreakdown.build("reference", [cr, pc, ef, ev, cv], [p for p in pens if p.contribution])
 
 
-def primary_rules(catalogue, cwe: Optional[str]) -> set[str]:
+def primary_rules(catalogue, cwe: str | None) -> set[str]:
     specific = [r for r in catalogue.rules if r.applies_to(cwe) and "*" not in r.applies_to_cwe]
     top = max((r.weights.support for r in specific), default=None)
     return {r.id for r in specific if r.weights.support == top}
@@ -272,7 +281,7 @@ def signals_from(inv, rule_results: list[RuleResult], history: list[HistoryMatch
     locs += [x.location for p in paths for x in [*p.steps, *p.guards] if x.location]
     kinds = inv.artifacts.files if inv.artifacts else {}
     citations, sources = [], set()
-    for loc in {(l.file_path, l.start_line or 1, l.end_line or l.start_line or 1) for l in locs}:
+    for loc in {(c.file_path, c.start_line or 1, c.end_line or c.start_line or 1) for c in locs}:
         count = inv.snapshot.line_count(loc[0]) if inv.snapshot else None
         citations.append((loc[0], loc[1], count is not None and 1 <= loc[1] <= loc[2] <= count))
         sources.add({"config": "configuration", "manifest": "manifest"}.get(kinds.get(loc[0], ""), "code"))

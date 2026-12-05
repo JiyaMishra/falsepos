@@ -8,17 +8,18 @@ checks read code, configuration, manifests and the inventory record.
 from __future__ import annotations
 
 import re
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 from proofpath.analysis.artifacts import compare_version, is_test_path, matching_dependencies, parse_affected
-from proofpath.analysis.context import Investigation
 from proofpath.analysis.callgraph import mkey
+from proofpath.analysis.context import Investigation
 from proofpath.analysis.guards import _ENCODER_NAME, relevant_kinds, route_guards
 from proofpath.analysis.javaindex import MethodDecl
 from proofpath.analysis.log_output import redacted_output
-from proofpath.core.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
-from proofpath.rules.engine import Builder, check
 from proofpath.analysis.sqlflow import Origin
+from proofpath.core.models import CodeLocation, Evidence, GuardKind, GuardStatus, PathStatus, Stance
+from proofpath.core.models import EvidenceRole as R
+from proofpath.rules.engine import Builder, check
 
 SENSITIVE = re.compile(r"password|passwd|pwd|secret|token|apikey|api_key|ssn|card_?number|\bpan\b|iban|cvv|"
                        r"\bpin\b|credential|private_?key|(?:^|_|[a-z])key\b|signing", re.I)
@@ -37,17 +38,17 @@ CALLBACK_TYPES = {"Runnable", "Callable", "CommandLineRunner", "ApplicationRunne
 # ---------------------------------------------------------------------- helpers
 
 
-def L(file: str, line: Optional[int], end: Optional[int] = None, symbol: Optional[str] = None) -> CodeLocation:
+def L(file: str, line: int | None, end: int | None = None, symbol: str | None = None) -> CodeLocation:
     return CodeLocation(file_path=file, start_line=line or None, end_line=end if end and line and end >= line else None,
                         symbol=symbol)
 
 
-def lines_of(m: MethodDecl, upto: Optional[int] = None, after: int = 0) -> list[tuple[int, str]]:
+def lines_of(m: MethodDecl, upto: int | None = None, after: int = 0) -> list[tuple[int, str]]:
     return [(m.start_line + k, t) for k, t in enumerate(m.body.splitlines())
             if after < m.start_line + k <= (upto or m.end_line)]
 
 
-def first(lines: Iterable[tuple[int, str]], pattern: str, flags: int = 0) -> Optional[tuple[int, str]]:
+def first(lines: Iterable[tuple[int, str]], pattern: str, flags: int = 0) -> tuple[int, str] | None:
     rx = re.compile(pattern, flags)
     return next(((n, t) for n, t in lines if rx.search(t)), None)
 
@@ -57,7 +58,7 @@ def flagged_lines(inv: Investigation) -> list[tuple[int, str]]:
     return [(n, text[n - 1]) for n in range(inv.start, min(inv.end, len(text)) + 1)] if inv.start else []
 
 
-def target(inv: Investigation) -> Optional[MethodDecl]:
+def target(inv: Investigation) -> MethodDecl | None:
     return inv.targets[0] if inv.targets else None
 
 

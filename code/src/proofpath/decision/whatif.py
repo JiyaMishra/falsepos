@@ -7,7 +7,6 @@ a throw-away Workspace (sharing inventory and catalogue) analyses it with fresh 
 from __future__ import annotations
 
 import time
-from typing import Optional
 
 from proofpath.analysis.context import Workspace
 from proofpath.analysis.repos import Snapshot, safe_relpath
@@ -20,12 +19,12 @@ class OverlaySnapshot(Snapshot):
     def __init__(self, base: Snapshot, path: str, content: str):
         self.base, self.path, self.content = base, safe_relpath(path), content
         self.snapshot_id, self.commit, self.branch = base.snapshot_id, base.commit, base.branch
-        self._cache: dict[str, Optional[str]] = {}
+        self._cache: dict[str, str | None] = {}
 
     def files(self) -> list[str]:
         return sorted(set(self.base.files()) | {self.path})
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         return self.content if rel == self.path else self.base.read(rel)
 
 
@@ -65,7 +64,7 @@ def what_if(ws: Workspace, finding, before, path: str, content: str) -> dict:
             "note": "In-memory trial only: the code snapshot on disk is unchanged and this result is not saved."}
 
 
-def suggest(ws: Workspace, before) -> Optional[dict]:
+def suggest(ws: Workspace, before) -> dict | None:
     """Copy a protecting check from a guarded route into the method of an unguarded route, when there is one."""
     v, inv = before.verdict, before.investigation
     open_ = [p for p in v.paths if p.status.value == "UNGUARDED"]
@@ -90,7 +89,7 @@ def suggest(ws: Workspace, before) -> Optional[dict]:
     if i >= len(lines):
         return None
     indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
-    new = lines[:i] + [indent + gtext] + lines[i:]
+    new = [*lines[:i], indent + gtext, *lines[i:]]
     return {"path": file, "content": "\n".join(new) + "\n", "inserted_line": i + 1, "inserted": gtext,
             "route": open_[0].entry_point, "copied_from": f"{guard.location.file_path}:{guard.location.start_line}",
             "explanation": f"Copies the check '{gtext}' from a protected route into {hop.symbol}, "

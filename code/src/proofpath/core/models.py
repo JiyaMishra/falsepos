@@ -13,7 +13,7 @@ import hashlib
 import json
 from datetime import datetime
 from enum import Enum
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -72,7 +72,7 @@ class VerdictLabel(str, Enum):
         }[self.value]
 
     @classmethod
-    def from_any(cls, value: str) -> "VerdictLabel":
+    def from_any(cls, value: str) -> VerdictLabel:
         """Accept either our values or the organisers' values."""
         aliases = {
             "NEEDS_MORE_EVIDENCE": cls.NEEDS_MANUAL_REVIEW,
@@ -205,9 +205,9 @@ class CodeLocation(_Model):
     """A file and an optional 1-based, inclusive line range."""
 
     file_path: str
-    start_line: Optional[int] = Field(default=None, ge=1)
-    end_line: Optional[int] = Field(default=None, ge=1)
-    symbol: Optional[str] = None  # e.g. "PayrollExportService.exportPeriod"
+    start_line: int | None = Field(default=None, ge=1)
+    end_line: int | None = Field(default=None, ge=1)
+    symbol: str | None = None  # e.g. "PayrollExportService.exportPeriod"
 
     @field_validator("file_path")
     @classmethod
@@ -215,7 +215,7 @@ class CodeLocation(_Model):
         return _require_text(v, "file_path")
 
     @model_validator(mode="after")
-    def _range_is_ordered(self) -> "CodeLocation":
+    def _range_is_ordered(self) -> CodeLocation:
         if self.end_line is not None and self.start_line is None:
             raise ValueError("end_line given without start_line")
         if self.start_line is not None and self.end_line is not None and self.end_line < self.start_line:
@@ -258,34 +258,34 @@ class Finding(_Model):
     """
 
     finding_id: str
-    application_id: Optional[str] = None
-    component_id: Optional[str] = None
-    scan_type: Optional[str] = None  # e.g. SAST, SCA, secrets
-    cwe: Optional[str] = None  # digits only, e.g. "862"
-    title: Optional[str] = None
-    severity: Optional[Severity] = None
-    scanner_confidence: Optional[ScannerConfidence] = None
-    description: Optional[str] = None
-    file_path: Optional[str] = None
-    line_number: Optional[int] = Field(default=None, ge=1)
-    end_line: Optional[int] = Field(default=None, ge=1)
-    affected_version: Optional[str] = None
-    remediation_guidance: Optional[str] = None
+    application_id: str | None = None
+    component_id: str | None = None
+    scan_type: str | None = None  # e.g. SAST, SCA, secrets
+    cwe: str | None = None  # digits only, e.g. "862"
+    title: str | None = None
+    severity: Severity | None = None
+    scanner_confidence: ScannerConfidence | None = None
+    description: str | None = None
+    file_path: str | None = None
+    line_number: int | None = Field(default=None, ge=1)
+    end_line: int | None = Field(default=None, ge=1)
+    affected_version: str | None = None
+    remediation_guidance: str | None = None
 
     # Extras present in the organisers' package.
-    repository_name: Optional[str] = None
-    branch: Optional[str] = None
-    commit: Optional[str] = None
-    scanner_rule_id: Optional[str] = None
-    category: Optional[str] = None
+    repository_name: str | None = None
+    branch: str | None = None
+    commit: str | None = None
+    scanner_rule_id: str | None = None
+    category: str | None = None
 
     # Which code snapshot the finding points into (team repo name, or official case folder).
-    snapshot_id: Optional[str] = None
+    snapshot_id: str | None = None
 
     # Provenance and data-quality flags set by the loader.
     source: FindingSource = FindingSource.TEAM_SYNTHETIC
     missing_fields: list[str] = Field(default_factory=list)
-    duplicate_of: Optional[str] = None
+    duplicate_of: str | None = None
 
     @field_validator("finding_id")
     @classmethod
@@ -294,7 +294,7 @@ class Finding(_Model):
 
     @field_validator("cwe")
     @classmethod
-    def _normalise_cwe(cls, v: Optional[str]) -> Optional[str]:
+    def _normalise_cwe(cls, v: str | None) -> str | None:
         if v is None:
             return None
         text = str(v).strip().upper().removeprefix("CWE-").strip()
@@ -315,19 +315,19 @@ class Finding(_Model):
         return v.strip().lower() if isinstance(v, str) and v.strip() else (None if v == "" else v)
 
     @model_validator(mode="after")
-    def _line_range_ordered(self) -> "Finding":
+    def _line_range_ordered(self) -> Finding:
         if self.line_number is not None and self.end_line is not None and self.end_line < self.line_number:
             raise ValueError("end_line must be >= line_number")
         return self
 
     @property
-    def location(self) -> Optional[CodeLocation]:
+    def location(self) -> CodeLocation | None:
         if not self.file_path:
             return None
         return CodeLocation(file_path=self.file_path, start_line=self.line_number, end_line=self.end_line)
 
     @property
-    def duplicate_key(self) -> Optional[tuple[str, str, int, int]]:
+    def duplicate_key(self) -> tuple[str, str, int, int] | None:
         """Same CWE + file + line range = duplicate (plan task 3.1)."""
         if not (self.cwe and self.file_path and self.line_number):
             return None
@@ -336,21 +336,21 @@ class Finding(_Model):
 
 class RepositoryMapping(_Model):
     repository_name: str
-    expected_commit: Optional[str] = None
-    expected_branch: Optional[str] = None
+    expected_commit: str | None = None
+    expected_branch: str | None = None
 
 
 class AppContext(_Model):
     """Inventory record for one application (PDF core requirement 2). Any field may be missing."""
 
     app_id: str
-    application_type: Optional[str] = None
-    internet_exposure: Optional[str] = None  # e.g. "internet-facing", "internal"
-    hosting_zone: Optional[str] = None
+    application_type: str | None = None
+    internet_exposure: str | None = None  # e.g. "internet-facing", "internal"
+    hosting_zone: str | None = None
     technology_stack: list[str] = Field(default_factory=list)
-    authentication_pattern: Optional[str] = None
-    data_classification: Optional[str] = None
-    deployment_profile: Optional[str] = None
+    authentication_pattern: str | None = None
+    data_classification: str | None = None
+    deployment_profile: str | None = None
     repository_mapping: list[RepositoryMapping] = Field(default_factory=list)
     upstream_dependencies: list[str] = Field(default_factory=list)
     downstream_dependencies: list[str] = Field(default_factory=list)
@@ -380,11 +380,11 @@ class Verification(_Model):
     Anything other than True lowers confidence later (plan task 6.3).
     """
 
-    commit: Optional[bool] = None
-    branch: Optional[bool] = None
-    deployment_profile: Optional[bool] = None
-    inventory_record: Optional[bool] = None
-    scanner_location: Optional[bool] = None
+    commit: bool | None = None
+    branch: bool | None = None
+    deployment_profile: bool | None = None
+    inventory_record: bool | None = None
+    scanner_location: bool | None = None
     notes: dict[str, str] = Field(default_factory=dict)
 
     CHECKS: ClassVar[tuple[str, ...]] = ("commit", "branch", "deployment_profile", "inventory_record", "scanner_location")
@@ -402,11 +402,11 @@ class GuardResult(_Model):
     name: str  # e.g. "PayrollAccessPolicy.requirePayrollAdmin"
     kind: GuardKind
     status: GuardStatus
-    location: Optional[CodeLocation] = None
+    location: CodeLocation | None = None
     reason: str
 
     @model_validator(mode="after")
-    def _present_needs_location(self) -> "GuardResult":
+    def _present_needs_location(self) -> GuardResult:
         # A guard we claim protects the code must be citable.
         if self.status in (GuardStatus.PRESENT, GuardStatus.INSUFFICIENT) and self.location is None:
             raise ValueError(f"a {self.status.value} guard must cite a code location")
@@ -415,7 +415,7 @@ class GuardResult(_Model):
 
 class PathStep(_Model):
     symbol: str  # e.g. "PayrollExportController.export"
-    location: Optional[CodeLocation] = None
+    location: CodeLocation | None = None
 
 
 class PathTrace(_Model):
@@ -429,7 +429,7 @@ class PathTrace(_Model):
     status: PathStatus
 
     @model_validator(mode="after")
-    def _status_matches_contents(self) -> "PathTrace":
+    def _status_matches_contents(self) -> PathTrace:
         has_present_guard = any(g.status == GuardStatus.PRESENT for g in self.guards)
         if self.status == PathStatus.GUARDED and not has_present_guard:
             raise ValueError("a GUARDED path needs at least one PRESENT guard")
@@ -462,7 +462,7 @@ class RuleResult(_Model):
     missing_information: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _match_needs_evidence(self) -> "RuleResult":
+    def _match_needs_evidence(self) -> RuleResult:
         if self.matched and not self.evidence:
             raise ValueError("a matched rule must cite at least one piece of evidence")
         return self
@@ -494,7 +494,7 @@ class ScoreBreakdown(_Model):
     total: float = Field(ge=0.0, le=100.0)
 
     @model_validator(mode="after")
-    def _total_matches_factors(self) -> "ScoreBreakdown":
+    def _total_matches_factors(self) -> ScoreBreakdown:
         raw = self.base + sum(f.contribution for f in self.factors) + sum(p.contribution for p in self.penalties)
         expected = round(min(100.0, max(0.0, raw)), 2)
         if abs(expected - round(self.total, 2)) > 0.01:
@@ -504,7 +504,7 @@ class ScoreBreakdown(_Model):
     @classmethod
     def build(
         cls, name: str, factors: list[ScoreFactor], penalties: list[ScoreFactor] | None = None, base: float = 0.0
-    ) -> "ScoreBreakdown":
+    ) -> ScoreBreakdown:
         penalties = penalties or []
         raw = base + sum(f.contribution for f in factors) + sum(p.contribution for p in penalties)
         return cls(name=name, base=base, factors=factors, penalties=penalties, total=round(min(100.0, max(0.0, raw)), 2))
@@ -527,7 +527,7 @@ class Verdict(_Model):
     missing_information: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     devils_advocate: str = ""
-    seal: Optional[str] = None  # reproducibility hash (plan task 6.8)
+    seal: str | None = None  # reproducibility hash (plan task 6.8)
 
     @field_validator("why", "what_would_change")
     @classmethod
@@ -535,7 +535,7 @@ class Verdict(_Model):
         return _require_text(v, info.field_name)
 
     @model_validator(mode="after")
-    def _guard_forces_manual_review(self) -> "Verdict":
+    def _guard_forces_manual_review(self) -> Verdict:
         if self.guard_triggered and self.label != VerdictLabel.NEEDS_MANUAL_REVIEW:
             raise ValueError("when the high-FP/low-reference guard fires, the label must be NEEDS_MANUAL_REVIEW")
         return self
@@ -551,7 +551,7 @@ class Review(_Model):
     action: ReviewAction
     reviewer: str
     recommended_label: VerdictLabel
-    final_label: Optional[VerdictLabel] = None
+    final_label: VerdictLabel | None = None
     notes: str = ""
     timestamp: datetime
 
@@ -566,13 +566,16 @@ class Review(_Model):
     @model_validator(mode="before")
     @classmethod
     def _accept_keeps_recommendation(cls, data: Any) -> Any:
-        if isinstance(data, dict) and str(data.get("action", "")).upper().endswith("ACCEPT"):
-            if data.get("final_label") is None:
-                data = {**data, "final_label": data.get("recommended_label")}
+        if (
+            isinstance(data, dict)
+            and str(data.get("action", "")).upper().endswith("ACCEPT")
+            and data.get("final_label") is None
+        ):
+            data = {**data, "final_label": data.get("recommended_label")}
         return data
 
     @model_validator(mode="after")
-    def _action_rules(self) -> "Review":
+    def _action_rules(self) -> Review:
         if self.action == ReviewAction.ACCEPT:
             if self.final_label != self.recommended_label:
                 raise ValueError("ACCEPT keeps the recommended label; use EDIT to choose another")
@@ -583,9 +586,8 @@ class Review(_Model):
                 raise ValueError(f"{self.action.value} must choose a different outcome than recommended")
             if not self.notes.strip():
                 raise ValueError("overriding the recommendation needs a note explaining why")
-        elif self.action == ReviewAction.NEEDS_REVIEW:
-            if self.final_label is not None:
-                raise ValueError("NEEDS_REVIEW does not set a final outcome")
+        elif self.action == ReviewAction.NEEDS_REVIEW and self.final_label is not None:
+            raise ValueError("NEEDS_REVIEW does not set a final outcome")
         return self
 
     @property
@@ -603,7 +605,7 @@ class AuditEvent(_Model):
     timestamp: datetime
     actor: str
     action: str  # e.g. "UPLOAD", "ANALYSE", "REVIEW", "EXPORT"
-    finding_id: Optional[str] = None
+    finding_id: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     prev_hash: str = GENESIS_HASH
     hash: str = ""
@@ -629,7 +631,7 @@ class AuditEvent(_Model):
     def compute_hash(self) -> str:
         return hashlib.sha256(self.canonical_body().encode("utf-8")).hexdigest()
 
-    def sealed(self) -> "AuditEvent":
+    def sealed(self) -> AuditEvent:
         """Return a copy with `hash` filled in."""
         return self.model_copy(update={"hash": self.compute_hash()})
 

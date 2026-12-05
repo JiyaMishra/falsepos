@@ -2,8 +2,8 @@
 
 from fixtures import needs_official
 from proofpath.analysis.callgraph import build_index, mkey
-from proofpath.core.models import EntryPointKind
 from proofpath.analysis.repos import RepoRegistry
+from proofpath.core.models import EntryPointKind
 
 REG = RepoRegistry()
 CASE6 = build_index(REG.get("CASE-006")) if REG.get("CASE-006") else None  # official data (optional)

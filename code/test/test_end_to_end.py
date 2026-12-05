@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 
 from proofpath.app import api
 from proofpath.app.audit import AuditLog
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 
 def test_upload_analyse_review_export(monkeypatch):

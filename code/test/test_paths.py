@@ -2,9 +2,9 @@
 
 from fixtures import needs_official
 from proofpath.analysis.callgraph import build_index
-from proofpath.core.models import GuardStatus, PathStatus
 from proofpath.analysis.paths import MAX_DEPTH, analyse_paths, describe
 from proofpath.analysis.repos import RepoRegistry, Snapshot
+from proofpath.core.models import GuardStatus, PathStatus
 
 REG = RepoRegistry()
 T = "src/main/java/com/t35/synthetic/tickets/"

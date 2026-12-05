@@ -9,7 +9,6 @@ from proofpath.analysis.callgraph import CodeIndex, Edge, mkey
 from proofpath.analysis.javaindex import Call, MethodDecl, Param, strip_code
 from proofpath.core.models import GuardStatus
 
-
 _IDENTIFIER = r"[A-Za-z_$][\w$]*"
 _PRINCIPAL = re.compile(r"^(?:[\w$.]+\.)?(?:principal|actor|caller|identity|authentication|auth|user)"
                         r"\s*\.\s*(?:getName|getSubject|getUserId|current)\s*\(\s*\)$", re.I)

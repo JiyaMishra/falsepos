@@ -10,7 +10,6 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
-from typing import Optional
 from xml.etree import ElementTree
 
 import yaml
@@ -113,11 +112,11 @@ def parse_config(path: str, text: str) -> ConfigFile:
 class Dependency:
     group: str
     artifact: str
-    version: Optional[str]  # None = no resolved version in the snapshot
+    version: str | None  # None = no resolved version in the snapshot
     scope: str  # compile | runtime | provided | test | unknown
     file: str
     line: int
-    version_expression: Optional[str] = None
+    version_expression: str | None = None
 
     @property
     def production(self) -> bool:
@@ -141,7 +140,7 @@ def parse_pom(path: str, text: str) -> list[Dependency]:
         if properties.get(key) != (p.text or "").strip():
             properties.pop(key, None)
 
-    def resolve(version: str) -> Optional[str]:
+    def resolve(version: str) -> str | None:
         for _ in range(16):
             keys = _PROPERTY.findall(version)
             if not keys:
@@ -160,7 +159,7 @@ def parse_pom(path: str, text: str) -> list[Dependency]:
     out = []
     for block in re.finditer(r"<dependency>(.*?)</dependency>", text, re.S):
         body = block.group(1)
-        tag = lambda t: (re.search(rf"<{t}>\s*([^<]+?)\s*</{t}>", body) or [None, None])[1]  # noqa: E731
+        tag = lambda t: (re.search(rf"<{t}>\s*([^<]+?)\s*</{t}>", body) or [None, None])[1]  # noqa: E731, B023 (used inside this iteration)
         artifact = tag("artifactId")
         if not artifact:
             continue
@@ -250,7 +249,7 @@ class Artifacts:
     dependencies: list[Dependency] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
-    def config_value(self, key: str, profile: str = "default") -> Optional[tuple[str, str, int]]:
+    def config_value(self, key: str, profile: str = "default") -> tuple[str, str, int] | None:
         """Value of `key` for a profile (profile file wins over default): (value, file, line)."""
         for wanted in ([profile, "default"] if profile != "default" else ["default"]):
             for c in self.configs:
@@ -288,13 +287,13 @@ def scan_artifacts(snapshot: Snapshot) -> Artifacts:
 @dataclass
 class VersionCheck:
     status: str  # MATCH | DIFFERENT | NOT_DECLARED | UNKNOWN
-    reported: Optional[str]
-    declared: Optional[Dependency]
+    reported: str | None
+    declared: Dependency | None
     detail: str
     newer: bool = False
 
 
-def parse_affected(text: Optional[str]) -> Optional[tuple[str, str, str]]:
+def parse_affected(text: str | None) -> tuple[str, str, str] | None:
     """'group:artifact:version', 'artifact@version' or 'artifact version' -> (group, artifact, version)."""
     if not text:
         return None
@@ -306,7 +305,7 @@ def parse_affected(text: Optional[str]) -> Optional[tuple[str, str, str]]:
     return ("", m.group(1), m.group(2)) if m else None
 
 
-def version_tuple(v: str) -> Optional[tuple[int, ...]]:
+def version_tuple(v: str) -> tuple[int, ...] | None:
     if not _NUMERIC_VERSION.fullmatch(v):
         return None
     return tuple(int(p) for p in v.split("."))
@@ -338,7 +337,7 @@ def _compare_declared(d: Dependency, version: str) -> VersionCheck:
                         padded_declared > padded_affected)
 
 
-def compare_version(affected: Optional[str], deps: list[Dependency]) -> VersionCheck:
+def compare_version(affected: str | None, deps: list[Dependency]) -> VersionCheck:
     parsed = parse_affected(affected)
     if parsed is None:
         return VersionCheck("UNKNOWN", affected, None, "The finding has no library version to compare.")

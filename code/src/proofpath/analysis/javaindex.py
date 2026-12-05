@@ -9,9 +9,9 @@ Every result records which parser produced it.
 
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass, field
-from typing import Optional
 
 try:  # pure-Python parser, MIT licence
     import javalang
@@ -57,7 +57,7 @@ class FieldDecl:
     name: str
     line: int
     annotations: list[Annotation] = field(default_factory=list)
-    initializer: Optional[str] = None  # raw text after '=' (original, strings kept)
+    initializer: str | None = None  # raw text after '=' (original, strings kept)
 
 
 @dataclass
@@ -66,7 +66,7 @@ class Call:
     name: str
     line: int
     is_method_ref: bool = False
-    arguments: Optional[tuple[str, ...]] = None
+    arguments: tuple[str, ...] | None = None
 
 
 @dataclass
@@ -90,7 +90,7 @@ class MethodDecl:
     def qualified(self) -> str:
         return f"{self.class_name}.{self.name}"
 
-    def annotation(self, name: str) -> Optional[Annotation]:
+    def annotation(self, name: str) -> Annotation | None:
         return next((a for a in self.annotations if a.name == name), None)
 
 
@@ -106,7 +106,7 @@ class TypeDecl:
     fields: list[FieldDecl] = field(default_factory=list)
     methods: list[MethodDecl] = field(default_factory=list)
 
-    def annotation(self, name: str) -> Optional[Annotation]:
+    def annotation(self, name: str) -> Annotation | None:
         return next((a for a in self.annotations if a.name == name), None)
 
 
@@ -119,7 +119,7 @@ class FileIndex:
     parser: str  # "javalang" or "fallback"
     text: str
 
-    def import_for(self, simple: str) -> Optional[str]:
+    def import_for(self, simple: str) -> str | None:
         return next((i for i in self.imports if i.rsplit(".", 1)[-1] == simple), None)
 
 
@@ -352,7 +352,7 @@ def _add_member(src: str, s: str, h0: int, h1: int, end: int, t: TypeDecl, block
         m = _METHOD.match(rest.strip()) or None
         c = _CTOR.match(rest.strip())
         is_ctor = bool(c and c.group(1) == t.name and (not m or m.group(2) != t.name))
-        name, ptxt = (c.group(1), c.group(2)) if is_ctor else ((m.group(2), m.group(3)) if m else (None, None))
+        name, _ptxt = (c.group(1), c.group(2)) if is_ctor else ((m.group(2), m.group(3)) if m else (None, None))
         if name is None:
             return
         p_open = s.find("(", rest_off)
@@ -418,9 +418,12 @@ def _regex_calls(src: str, s: str, m: MethodDecl, body_off: int) -> None:
         before = body[:mt.start()].rstrip()
         if name in _KEYWORDS or before.endswith("new") or re.search(r"\bnew\s+[\w$.]*$", before):
             continue
-        if mt.start() == body.find(m.name + "(") and not before.endswith("."):  # the declaration itself
-            if _line_of(src, body_off + mt.start()) == m.decl_line:
-                continue
+        if (  # the declaration itself
+            mt.start() == body.find(m.name + "(")
+            and not before.endswith(".")
+            and _line_of(src, body_off + mt.start()) == m.decl_line
+        ):
+            continue
         opening = mt.end() - 1
         closing = _close_paren(body, opening)
         arguments = None
@@ -503,7 +506,7 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
                 target.calls.append(Call(qual, node.member, pos))  # chained selectors are visited by filter()
             for _, node in member.filter(javalang.tree.This):
                 sels = node.selectors or []
-                for a, b in zip(sels, sels[1:]):
+                for a, b in itertools.pairwise(sels):
                     if isinstance(a, javalang.tree.MemberReference) and isinstance(b, javalang.tree.MethodInvocation):
                         line_b = b.position.line if b.position else target.decl_line
                         target.calls.append(Call(f"this.{a.member}", b.member, line_b))

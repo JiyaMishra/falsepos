@@ -3,13 +3,13 @@
 Each test breaks the protection in a helper and checks that the finding stops being a likely false
 positive, so the rules credit the control only when it really is there. In-memory edits only."""
 
-from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
+from fixtures import needs_official
 from proofpath.app import api
-from proofpath.main import app
 from proofpath.app.service import Service
+from proofpath.main import app
 
 IDS = ["CASE-003", "CASE-005", "CASE-013"]
 

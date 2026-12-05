@@ -3,13 +3,13 @@ the finding must not be called a likely false positive (HIST-006 pattern, team-m
 
 import pytest
 from fastapi.testclient import TestClient
-from fixtures import investigate
 
+from fixtures import investigate
 from proofpath.app import api
-from proofpath.main import app
-from proofpath.core.models import VerdictLabel
 from proofpath.app.service import Service
+from proofpath.core.models import VerdictLabel
 from proofpath.decision.verdict import analyse
+from proofpath.main import app
 
 SVC = "src/main/java/com/t35/synthetic/fleet/service/WorkOrderService.java"
 REPO = "src/main/java/com/t35/synthetic/fleet/repo/WorkOrderRepository.java"
@@ -33,7 +33,7 @@ def _whatif(c, s, path, old, new):
 
 
 def test_allowlisted_column_is_still_a_false_positive(client):
-    c, s = client
+    _c, s = client
     assert s.analysis("T35-FLT-003").verdict.label.value == "LIKELY_FALSE_POSITIVE"
 
 

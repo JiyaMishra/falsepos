@@ -12,7 +12,7 @@ import json
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -81,7 +81,7 @@ def official_to_finding(raw: dict[str, Any]) -> Finding:
 
 
 def _row_to_finding(row: dict[str, Any]) -> Finding:
-    if OFFICIAL_KEYS <= set(row):
+    if set(row) >= OFFICIAL_KEYS:
         return official_to_finding(row)
     if not str(row.get("finding_id") or "").strip():
         raise ValueError("finding_id is missing")
@@ -145,7 +145,7 @@ def load_file(path: Path) -> LoadResult:
     return load_text(path.read_text(encoding="utf-8"), path.name)
 
 
-def load_official_zip(path: Optional[Path]) -> LoadResult:
+def load_official_zip(path: Path | None) -> LoadResult:
     """The organisers' findings, read from their zip in place. No zip (not shipped with this repo): nothing."""
     if path is None:
         return LoadResult()

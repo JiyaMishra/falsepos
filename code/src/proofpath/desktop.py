@@ -49,6 +49,7 @@ def main() -> None:
     url = f"http://127.0.0.1:{port}"
 
     import uvicorn
+
     from proofpath.main import app
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))

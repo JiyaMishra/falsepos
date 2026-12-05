@@ -10,10 +10,16 @@ import io
 import posixpath
 import re
 import zipfile
-from typing import Optional
 
-from proofpath.ingest.localcode import ALLOWED_NAMES, ALLOWED_SUFFIXES, MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
 from proofpath.analysis.repos import Snapshot
+from proofpath.ingest.localcode import (
+    ALLOWED_NAMES,
+    ALLOWED_SUFFIXES,
+    MAX_FILE_BYTES,
+    MAX_FILES,
+    SECRET_NAMES,
+    SKIP_DIRS,
+)
 
 MAX_ZIP_BYTES = 30_000_000
 MAX_TOTAL_BYTES = 100_000_000
@@ -34,7 +40,7 @@ class ZipUploadSnapshot(Snapshot):
         self.commit = self.branch = None
         self.skipped = {"secret_like": 0, "too_large": 0, "other_type": 0}
         self.truncated = False
-        self._cache: dict[str, Optional[str]] = {}
+        self._cache: dict[str, str | None] = {}
         self._text: dict[str, str] = {}
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -80,7 +86,7 @@ class ZipUploadSnapshot(Snapshot):
     def files(self) -> list[str]:
         return sorted(self._text)
 
-    def _load(self, rel: str) -> Optional[str]:
+    def _load(self, rel: str) -> str | None:
         return self._text.get(rel)
 
     def summary(self) -> dict:
