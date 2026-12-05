@@ -414,8 +414,11 @@ class Service:
         metadata = {
             "finding": finding.model_dump(mode="json"),
             "row": self.row(finding),
-            "location": {"message": location.message, "in_range": location.in_range,
-                         "lines": [{"n": n, "text": t, "flagged": fl} for n, t, fl in location.lines]},
+            "location": {
+                "message": location.message,
+                "in_range": location.in_range,
+                "lines": [{"n": n, "text": t, "flagged": fl} for n, t, fl in location.lines],
+            },
             "scanner_rule": None,
             "review": self.review_state(fid),
         }

@@ -71,8 +71,11 @@ class ZipUploadSnapshot(Snapshot):
             if SECRET_NAMES.match(base):
                 self.skipped["secret_like"] += 1
                 continue
-            if (not include_text_files and base not in ALLOWED_NAMES
-                    and posixpath.splitext(base)[1].lower() not in ALLOWED_SUFFIXES):
+            if (
+                not include_text_files
+                and base not in ALLOWED_NAMES
+                and posixpath.splitext(base)[1].lower() not in ALLOWED_SUFFIXES
+            ):
                 self.skipped["other_type"] += 1
                 continue
             if info.file_size > MAX_FILE_BYTES:

@@ -118,10 +118,14 @@ class CodeUpload(BaseModel):
 def upload_code_policy():
     from proofpath.ingest.localcode import MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
     from proofpath.ingest.uploadcode import MAX_TOTAL_BYTES, MAX_ZIP_BYTES
+
     return {
-        "skip_dirs": sorted(SKIP_DIRS), "secret_names": SECRET_NAMES.pattern,
-        "max_file_bytes": MAX_FILE_BYTES, "max_files": MAX_FILES,
-        "max_total_bytes": MAX_TOTAL_BYTES, "max_zip_bytes": MAX_ZIP_BYTES,
+        "skip_dirs": sorted(SKIP_DIRS),
+        "secret_names": SECRET_NAMES.pattern,
+        "max_file_bytes": MAX_FILE_BYTES,
+        "max_files": MAX_FILES,
+        "max_total_bytes": MAX_TOTAL_BYTES,
+        "max_zip_bytes": MAX_ZIP_BYTES,
     }
 
 
@@ -140,8 +144,9 @@ def upload_code(req: CodeUpload):
     if reg.get(name) is not None and not req.replace:
         raise HTTPException(409, f"A source snapshot named {name!r} is already loaded.")
     try:
-        snap = ZipUploadSnapshot(name, base64.b64decode(req.content_base64, validate=True),
-                                 include_text_files=req.include_text_files)
+        snap = ZipUploadSnapshot(
+            name, base64.b64decode(req.content_base64, validate=True), include_text_files=req.include_text_files
+        )
     except (binascii.Error, ValueError) as e:
         raise HTTPException(
             400, str(e) if isinstance(e, BadArchiveError) else "The source upload arrived in an unreadable format."
