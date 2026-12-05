@@ -34,8 +34,10 @@ def classify(s: Signals, fp: ScoreBreakdown, ref: ScoreBreakdown, th: FpThreshol
     if fp.total >= th.guard.high_fp_confidence and ref.total < th.guard.low_reference_score:
         return Decision(VerdictLabel.NEEDS_MANUAL_REVIEW, True, "guard")
     lfp = th.likely_false_positive
+    # Hard evidence against the false-positive idea (e.g. user input joined into SQL text) vetoes a
+    # false-positive call, however high the score: the finding goes to a person or is called valid.
     if fp.total >= lfp.min_fp_confidence and ref.total >= lfp.min_reference_score and \
-            (s.pathless or not s.unguarded()):
+            (s.pathless or not s.unguarded()) and not s.contradictions(hard_only=True):
         return Decision(VerdictLabel.LIKELY_FALSE_POSITIVE, False, "proven_fp")
     proof = valid_proof(s)
     lv = th.likely_valid

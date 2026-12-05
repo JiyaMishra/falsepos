@@ -2,6 +2,7 @@
 # The cases themselves are read in place from the organisers' zip (04_historical_cases/).
 # A past case "supports" a finding when the same deciding detail is found in the finding;
 # it "contrasts" when the weakness is the same but that detail is absent.
+# "unless": a rule whose clean match shows the deciding detail is absent (e.g. the joined value comes from an allowlist).
 _provenance: team-created synthetic
 version: 1.0.0
 cases:
@@ -10,7 +11,7 @@ cases:
   HIST-003: {rule: FP-SAN-003, when: matched, detail: the path is normalised and kept inside the base folder}
   HIST-004: {rule: FP-SAN-004, when: matched, detail: every user field is HTML-encoded before the sink}
   HIST-005: {rule: FP-SAN-005, when: matched, detail: the logged object masks its sensitive fields}
-  HIST-006: {rule: FP-SAN-002, when: concatenation_in_sql, detail: part of the query is built from a variable}
+  HIST-006: {rule: FP-SAN-002, when: concatenation_in_sql, unless: FP-SAN-001, detail: a request value is joined into the query text}
   HIST-007: {rule: FP-SAN-007, when: prefix_or_substring_check, detail: the redirect is checked by prefix or substring}
   HIST-008: {rule: FP-SECRET-001, when: [literal_default, literal_used_elsewhere, literal_in_config], detail: a literal credential is used at run time}
   HIST-009: {rule: FP-SAN-006, when: [client_name_kept, served_location], detail: the client's file name is kept or the file is served}

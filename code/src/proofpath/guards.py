@@ -26,7 +26,7 @@ AUTHZ_CWES = {"862", "285", "863", "639", "284"}
 RELEVANT: dict[str, set[GuardKind]] = {
     **{c: {K.AUTHORIZATION, K.CONFIGURATION} for c in AUTHZ_CWES},
     "306": {K.AUTHENTICATION, K.AUTHORIZATION, K.CONFIGURATION},
-    "89": {K.ALLOWLIST, K.PARAMETERIZATION, K.VALIDATOR},
+    "89": {K.ALLOWLIST, K.PARAMETERIZATION},  # a validator (length, emptiness) does not neutralise SQL
     **{c: {K.CANONICALIZER, K.ALLOWLIST} for c in ("22", "23", "73")},
     **{c: {K.SANITIZER} for c in ("79", "80")},  # encoding is per field: FP-SAN-004 decides
     "601": {K.ALLOWLIST}, "918": {K.ALLOWLIST}, "434": {K.VALIDATOR},
@@ -84,7 +84,8 @@ def _body_lines(m: MethodDecl, upto: int) -> list[tuple[int, str]]:
 
 
 def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str],
-               is_target: bool = False, gap_limit: Optional[int] = None) -> tuple[list[GuardResult], list[str]]:
+               is_target: bool = False, gap_limit: Optional[int] = None,
+               next_hop: Optional[MethodDecl] = None) -> tuple[list[GuardResult], list[str]]:
     """Guards in `hop` that run before line `next_line` (the call to the next hop, or the flagged line).
 
     Calls on the same line as the next hop count as "before" (they are its arguments), except
@@ -138,6 +139,21 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str
             reason=(f"The path is normalised (line {canon[0]}) and checked to stay inside the base folder "
                     f"(line {contained[0]})." if contained else
                     f"The path is normalised at line {canon[0]} but never checked to stay inside a base folder.")))
+    # A helper whose output is handed to the next step (resolver, mapper) protects that step when the
+    # helper itself normalises the path and checks containment (HIST-003 shape: "its only caller passes
+    # the resolver's output").
+    if not canon:
+        for e in ix.callees.get(mkey(hop), []):
+            if next_hop is not None and mkey(e.callee) == mkey(next_hop):
+                continue  # the next step itself is checked as its own hop
+            if e.line <= next_line and feeds_next(hop, e.line, next_line):
+                why = canon_contained(ix, e.callee)
+                if why:
+                    guards.append(GuardResult(name=f"{e.callee.qualified} path check", kind=K.CANONICALIZER,
+                                              status=GuardStatus.PRESENT, location=_loc(hop, e.line),
+                                              reason=f"{hop.qualified} passes on the output of {e.callee.qualified}, "
+                                                     f"which {why}."))
+                    break
     consts = {f.name: f for f in ix.type_of(hop).fields if f.initializer and _CONST_COLLECTION.search(f.initializer)}
     for e in ix.callees.get(mkey(hop), []):
         if e.line <= next_line and allowlist_in(ix, e.callee):
@@ -154,6 +170,29 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str
                                                  f"(declared at line {consts[m.group(1)].line}) before use."))
                 break
     return guards, gaps
+
+
+def feeds_next(hop: MethodDecl, call_line: int, next_line: int) -> bool:
+    """The value produced on `call_line` is what `hop` hands on at `next_line`."""
+    if call_line == next_line:
+        return True
+    text = dict(_body_lines(hop, next_line))
+    a = re.match(r"\s*(?:final\s+)?(?:[\w<>\[\],.?\s]+\s+)?(\w+)\s*=[^=]", text.get(call_line, ""))
+    return bool(a) and re.search(rf"\b{re.escape(a.group(1))}\b", text.get(next_line, "")) is not None
+
+
+def canon_contained(ix: CodeIndex, m: MethodDecl, depth: int = 1) -> Optional[str]:
+    """If `m` (or a method it calls) normalises a path and then checks it stays inside a base folder."""
+    lines = _body_lines(m, m.end_line)
+    canon = next((n for n, t in lines if any(f".{c}(" in t for c in _CANON_NAME)), None)
+    if canon and next((n for n, t in lines if n >= canon and ".startsWith(" in t), None):
+        return f"normalises the path (line {canon}) and checks it stays inside the base folder"
+    if depth > 0:
+        for e in ix.callees.get(mkey(m), []):
+            why = canon_contained(ix, e.callee, depth - 1)
+            if why:
+                return f"calls {e.callee.qualified}, which {why}"
+    return None
 
 
 def allowlist_in(ix: CodeIndex, m: MethodDecl) -> Optional[str]:
