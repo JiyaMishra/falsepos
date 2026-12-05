@@ -1,11 +1,11 @@
-"""FastAPI entry point. Run with: python -m proofpath.main (binds 0.0.0.0:8080 by default)."""
+"""FastAPI entry point. Run with: python -m proofpath.main (binds 127.0.0.1:8080 by default)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from proofpath import __version__
@@ -23,6 +23,18 @@ app = FastAPI(
 
 
 app.include_router(router)
+
+
+MAX_REQUEST_BYTES = 48 * 1024 * 1024
+
+
+@app.middleware("http")
+async def limit_request_size(request, call_next):
+    """Refuse an oversized body from its Content-Length before any of it is read into memory."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_REQUEST_BYTES:
+        return JSONResponse({"detail": "Request body is too large (limit 48 MB)."}, status_code=413)
+    return await call_next(request)
 
 
 @app.middleware("http")

@@ -19,7 +19,7 @@ classifiers = [
 ]
 # Loose ranges for installs as a library; requirements.txt pins the exact tested versions.
 dependencies = [
-    "fastapi>=0.115,<0.116",
+    "fastapi>=0.135,<0.136",
     "uvicorn>=0.34,<0.35",
     "pydantic>=2.10,<3",
     "PyYAML>=6.0,<7",
@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3,<9", "httpx>=0.28,<0.29", "ruff>=0.17,<0.18"]
+dev = ["pytest>=9,<10", "pytest-cov>=7.1,<8", "httpx>=0.28,<0.29", "ruff>=0.17,<0.18"]
 desktop = ["pywebview>=5.4,<6"]
 
 [project.scripts]
@@ -49,6 +49,16 @@ proofpath = ["web/*"]
 testpaths = ["test"]
 pythonpath = ["src"]
 addopts = "-q"
+
+# ---------------------------------------------------------------- coverage (make coverage; CI gate)
+[tool.coverage.run]
+branch = true
+source = ["proofpath"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]

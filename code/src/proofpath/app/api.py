@@ -277,6 +277,11 @@ def reviews(fid: str):
     return [r.model_dump(mode="json") for r in svc().reviews.get(fid, [])]
 
 
+def download_name(fid: str) -> str:
+    """File name for a download. The id comes from uploaded data, so keep only letters, digits, _ . and -."""
+    return "evidence-" + re.sub(r"[^\w.-]", "_", fid)
+
+
 @router.get("/findings/{fid}/export")
 def export(fid: str, format: str = "json"):
     fmt = format.lower()
@@ -287,7 +292,7 @@ def export(fid: str, format: str = "json"):
     except KeyError as e:
         _404(e)
     svc().audit.append("analyst", "EXPORT", fid, {"format": fmt, "seal": pkg["seal"]})
-    name = f"evidence-{fid}"
+    name = download_name(fid)
     if fmt == "html":
         return HTMLResponse(to_html(pkg))
     if fmt in ("md", "markdown"):

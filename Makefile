@@ -8,7 +8,7 @@ CODE    := code
 IMAGE   ?= proofpath:local
 
 .DEFAULT_GOAL := help
-.PHONY: help venv install run desktop test test-fast golden lint format check docker docker-test clean
+.PHONY: help venv install run desktop test test-fast coverage golden lint format check docker docker-test clean
 
 help:  ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -33,6 +33,9 @@ test:  ## Run the full test suite
 
 test-fast:  ## Run the tests, stopping at the first failure
 	cd $(CODE) && $(BIN)/python -m pytest -x --ff
+
+coverage:  ## Run the tests with line and branch coverage (fails below 85%); HTML report in code/htmlcov
+	cd $(CODE) && $(BIN)/python -m pytest --cov --cov-report=term --cov-report=html
 
 golden:  ## Check every verdict against the golden file (set PROOFPATH_OFFICIAL_ZIP / PROOFPATH_BENCH_DIR for all 172)
 	cd $(CODE) && PYTHONPATH=src $(BIN)/python scripts/golden.py

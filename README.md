@@ -38,7 +38,7 @@ The workbench shows the recommendation, its score breakdowns, clickable source c
 
 </details>
 
-The browser applies source-folder filters before transmission. FastAPI validates uploads and matches findings to snapshots. The deterministic Python engine traces code paths, checks the rule catalogue, and records how each score was calculated. See the [architecture notes](docs/architecture.md) for the package layout and data flow.
+The browser applies source-folder filters before transmission. FastAPI validates uploads and matches findings to snapshots. The deterministic Python engine traces code paths, checks the rule catalogue, and records how each score was calculated. See the [architecture notes](docs/architecture.md) for the package layout and data flow, the [rule catalogue and score specifications](docs/specs.md), the [two-page write-up](docs/WRITEUP.md), the [security note](docs/security.md), [test coverage](docs/test-coverage.md) and [tooling and versions](docs/tooling-and-versions.md).
 
 ## How to run
 
@@ -122,7 +122,7 @@ On the 20 organizer cases, ProofPath agreed with the team’s reference workbook
 | Needs manual review | 4/6 | 4/4 |
 | True positive | 5/5 | 5/6 |
 
-These cases informed development, so the figures measure agreement with the team’s labels on this dataset. See the [evaluation report](docs/truth_table/RESULTS.md) for the confusion matrix and reproduction command.
+These cases informed development, so the figures measure agreement with the team’s labels on this dataset. See the [evaluation report](docs/evaluation.md) for precision, recall, confusion areas and score calibration, and [RESULTS.md](docs/truth_table/RESULTS.md) for the official-case confusion matrix and reproduction command.
 
 ## Verification
 
