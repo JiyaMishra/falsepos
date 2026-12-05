@@ -7,3 +7,7 @@
 | [Build plan](BUILD_PLAN.md) | You want the original plan, feature checklist and problem-statement traceability |
 | [Sample data](../code/src/data/README.md) | You need to know what the team-created synthetic data contains |
 | [Contributing](../CONTRIBUTING.md) | You are about to change code: setup, checks and commit conventions |
+
+## Organiser material
+
+`Presentation template/`, `Use case/` and `Data and FAQs/` hold the organisers' deck template, problem statement and data. Use them, but do not edit them. Add the team deck here before the freeze.

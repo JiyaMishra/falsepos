@@ -1,17 +1,25 @@
-# ProofPath vs truth table (20 official cases)
+# ProofPath evaluation on the 20 official cases
 
-Truth table = our own reading of the Java files (the official package has no answers), then checked by four blind Opus reviews (docs/truth_table/independent_review/). Both gave identical verdicts on all 20 cases. Evaluation only; the engine never reads it.
-Reproduce: `python code/scripts/compare_truth_table.py <official zip>`
+The workbook records the team's reference verdicts. Four [independent Opus reviews](independent_review/) agreed with those labels. The organizer package contains the cases and code snapshots. The evaluator uses the workbook only during comparison.
 
-**Agreement: 14/20 (70%).** Engine matches on 001, 006-012, 014-019.
+**Agreement with the team workbook was 18 of 20 (90%).** Both disagreements went to manual review. The engine marked zero of the team's six likely valid defects as likely false positives.
 
-| Case | Truth | Engine | Likely cause |
-|---|---|---|---|
-| 002 | VALID (SQLi) | FALSE_POSITIVE | Rule FP-SAN-001 treats any `validator.validate(...)` as an allowlist lookup. The validator only length-checks `name`; the region allowlist covers a different parameter. **Most dangerous miss** (a real SQLi marked 96% FP). |
-| 003 | FALSE_POSITIVE | VALID | Path containment (`normalize` + `startsWith`) lives in `StoragePathResolver`, not recognised as a guard. |
-| 005 | FALSE_POSITIVE | VALID | `HtmlEscaper` runs in `PostViewMapper`, outside the route to the renderer, so the sanitiser is not seen. |
-| 004 | NEEDS_MORE_EVIDENCE | VALID | `LedgerStore` is an interface with no implementation; unresolved sink should mean "needs evidence". |
-| 020 | NEEDS_MORE_EVIDENCE | VALID | `MarkupSanitizer` / policy are external; same pattern as 004. |
-| 013 | FALSE_POSITIVE | NEEDS_MORE_EVIDENCE | Conservative miss (upload type-sniffing + UUID name not credited). Arguably acceptable. |
+| Team reference verdict | Engine false positive | Engine manual review | Engine valid defect |
+|---|---:|---:|---:|
+| Likely false positive | 9 | 1 | 0 |
+| Needs more evidence | 0 | 4 | 0 |
+| Likely valid defect | 0 | 1 | 5 |
 
-By direction: 1 false negative (002), 3 false alarms (003, 005, 013 is soft), 2 over-confident on missing code (004, 020).
+| Case | Team reference verdict | Engine verdict |
+|---|---|---|
+| CASE-002 | Likely valid defect | Needs manual review |
+| CASE-019 | Likely false positive | Needs manual review |
+
+This measures agreement with the team labels on the supplied cases. Those cases informed development, so use a separate held-out dataset to measure generalization.
+
+To reproduce from the repository root, install the app's Python dependencies and the optional workbook reader, then run:
+
+```bash
+python -m pip install -r code/requirements.txt openpyxl
+python code/scripts/compare_truth_table.py "docs/Data and FAQs/Campus_Grad_AI_Vulnerability_Investigator_upload.zip"
+```

@@ -85,7 +85,8 @@ def test_page_wiring_and_rules():
 
 def test_rescan_only_runs_from_a_button_and_only_for_the_listed_ids():
     assert 'onclick = async () => { closeModal(); await runAnalysis(n.rescanIds)' in JS
-    assert "runAnalysis([f.finding_id])" in JS
+    assert 'id="rescan-one" data-analyse-finding=' in JS
+    assert "runAnalysis([button.dataset.analyseFinding])" in JS
 
 
 def test_the_ui_never_computes_a_verdict():

@@ -69,7 +69,7 @@ const loading = (msg = "Loading…") => `<div class="card empty"><span class="sp
 function emptyState(title, text) {
   return `<div class="card empty"><div class="big">${esc(title)}</div><p class="sub">${text}</p>
     <div class="row-flex" style="justify-content:center"><button class="primary" data-act="demo">Load demo data</button>
-    <button data-act="upload">Upload findings</button></div></div>`;
+    <button data-act="upload">Upload</button></div></div>`;
 }
 
 /* ---------------------------------------------------------------- popover and modal */
@@ -88,7 +88,7 @@ document.addEventListener("click", e => {
   if (!$("#pop").hidden && !$("#pop").contains(e.target) && !e.target.closest("[data-explain]")) closePop();
   const act = e.target.closest("[data-act]");
   if (act && act.dataset.act === "demo") loadDemo();
-  if (act && act.dataset.act === "upload") $("#file").click();
+  if (act && act.dataset.act === "upload") openUpload();
 });
 
 /* ---------------------------------------------------------------- analysis with progress (F4) */
@@ -110,6 +110,21 @@ async function runAnalysis(ids) {
     if (job.status === "failed") throw new Error(job.error);
     toast(`Analysed ${job.total} finding(s).`);
   } catch (e) { closeModal(); showError(e.message, () => runAnalysis(ids)); throw e; }
+}
+function wireFindingAnalysis(root) {
+  $$("[data-analyse-finding]", root).forEach(button => {
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await runAnalysis([button.dataset.analyseFinding]);
+        await route();
+      } catch (error) {
+        showError(error.message, () => button.click());
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
 }
 async function loadDemo() {
   try {
@@ -213,10 +228,10 @@ VIEWS.dashboard = async main => {
         <div class="step"><b>2</b><h3>It investigates</h3><p>ProofPath follows every route to the flagged line and checks for protection. It takes a few seconds.</p></div>
         <div class="step"><b>3</b><h3>You decide</h3><p>Read the answer and the proof, then accept it, override it, or ask for a closer look.</p></div></div>
       <div class="row-flex"><button class="primary cta" id="w-demo">Try it with practice data (1 click)</button>
-        <button id="w-up">Upload my own file</button><button class="ghost" id="w-tour">Show me around</button></div>
+        <button id="w-up">Upload</button><button class="ghost" id="w-tour">Show me around</button></div>
       <h3 style="margin-top:22px">What the three colours mean</h3>
       <div class="legend">${Object.keys(VERDICT).map(k => `<div>${badge(k)}<div style="margin-top:6px">${esc(VERDICT[k].action)}</div></div>`).join("")}</div></section>`;
-    $("#w-demo").onclick = loadDemo; $("#w-up").onclick = () => $("#file").click(); $("#w-tour").onclick = () => startTour("tour");
+    $("#w-demo").onclick = loadDemo; $("#w-up").onclick = openUpload; $("#w-tour").onclick = () => startTour("tour");
     return;
   }
   if (!d.analysed) {
@@ -253,32 +268,131 @@ VIEWS.dashboard = async main => {
 
 /* ---------------------------------------------------------------- start */
 $("#btn-demo").onclick = loadDemo;
-$("#btn-upload").onclick = () => $("#file").click();
+$("#btn-upload").onclick = openUpload;
 window.addEventListener("DOMContentLoaded", route);  // after every view below is registered
 
 /* ---------------------------------------------------------------- 8.2 upload (F1) */
-async function uploadFile(file) {
-  if (!file) return;
-  if (!/\.(json|csv)$/i.test(file.name)) { showError(`"${file.name}" is not a .json or .csv file. Export your findings from the scanner as JSON or CSV.`); return; }
-  try {
-    const r = await api("/api/upload", {method: "POST", body: {filename: file.name, content: await file.text()}});
-    const n = PPP.uploadNotice(r);
-    modal(`<h2>Upload: ${esc(file.name)}</h2>
-      <p><b>${r.loaded}</b> finding(s) loaded. ${r.total_findings} in total now.</p>
-      ${r.duplicates.length ? `<p class="small">${r.duplicates.length} look like duplicates of findings already loaded (same weakness, file and lines): ${esc(r.duplicates.join(", "))}.</p>` : ""}
-      ${n.warnings.length ? `<h3>Heads up</h3><ul class="small">${n.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
-      ${n.showPrompt ? `<div class="card" id="up-prompt"><p>${esc(n.prompt)}</p><div class="row-flex"><button class="primary" id="up-rescan">Re-scan ${n.rescanIds.length} finding(s)</button><button id="up-notnow">Not now</button></div></div>` : ""}
-      ${r.errors.length ? `<h3>${r.errors.length} row(s) skipped</h3><ul class="small">${r.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : `<p class="small muted">Every row was readable.</p>`}
-      <div class="row-flex"><button class="primary" id="up-an" ${r.loaded ? "" : "disabled"}>Analyse now</button><button id="up-close">Close</button></div>`);
-    $("#up-close").onclick = () => { closeModal(); route(); };
-    if ($("#up-rescan")) $("#up-rescan").onclick = async () => { closeModal(); await runAnalysis(n.rescanIds); route(); };
-    if ($("#up-notnow")) $("#up-notnow").onclick = () => { $("#up-prompt").remove(); };
-    $("#up-an").onclick = async () => { closeModal(); await runAnalysis(); location.hash = "#/workbench"; route(); };
-  } catch (e) { showError(e.message); }
+function openUpload() {
+  modal(`<h2>Upload</h2>
+    <div class="row-flex"><button class="primary" id="pick-source">Upload source folder</button>
+      <button id="pick-scans">Upload scan results</button><button id="up-cancel">Cancel</button></div>
+    <p class="small" id="upload-status" role="status"></p>`);
+  $("#pick-source").onclick = () => $("#source-folder").click();
+  $("#pick-scans").onclick = openScanUpload;
+  $("#up-cancel").onclick = () => { closeModal(); $("#btn-upload").focus(); };
+  $("#pick-source").focus();
 }
-$("#file").onchange = e => { uploadFile(e.target.files[0]); e.target.value = ""; };
+
+function openScanUpload() {
+  modal(`<h2>Upload scan results</h2>
+    <p class="small muted">Select one or more JSON or CSV scanner exports, or import all exports in a folder and its subfolders.</p>
+    <div class="row-flex"><button class="primary" id="pick-scan-files">Select files</button>
+      <button id="pick-scan-folder">Select folder</button><button id="scan-back">Back</button></div>
+    <p class="small" id="scan-status" role="status"></p>`);
+  $("#pick-scan-files").onclick = () => $("#scan-files").click();
+  $("#pick-scan-folder").onclick = () => $("#scan-folder").click();
+  $("#scan-back").onclick = () => { openUpload(); $("#pick-scans").focus(); };
+  $("#pick-scan-files").focus();
+}
+
+async function previewSource(files) {
+  if (!files.length) return;
+  const uploadStatus = $("#upload-status");
+  try {
+    if (uploadStatus) uploadStatus.textContent = "Checking folder contents…";
+    const policy = await api("/api/code/policy");
+    const selection = await FolderUpload.selectSource(files, policy);
+    modal(`<h2>Upload source folder</h2>
+      <p><b>${esc(selection.root)}</b> contains ${selection.kept.length} file(s) after ignore and safety rules. ${selection.skipped} skipped. UTF-8 files will be uploaded.</p>
+      <label>Repository name from the scan results <input id="source-name" maxlength="80" value="${esc(selection.root)}"></label>
+      <p class="small muted">Use the same name as the repository or snapshot in the findings.</p>
+      <div class="row-flex"><button class="primary" id="source-send">Upload source</button><button id="source-cancel">Back</button></div>
+      <p class="small" id="source-status" role="status"></p>`);
+    $("#source-cancel").onclick = openUpload;
+    $("#source-name").focus();
+    const send = $("#source-send"), status = $("#source-status"), nameField = $("#source-name");
+    let replacingName, archive;
+    send.onclick = async () => {
+      const name = nameField.value.trim();
+      if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(name)) { status.textContent = "Use 1–80 letters, numbers, dots, dashes or underscores."; return; }
+      send.disabled = true;
+      status.textContent = "Uploading source…";
+      try {
+        if (!archive) archive = b64(await FolderUpload.sourceZip(selection, policy.max_zip_bytes));
+        const result = await api("/api/code", {method: "POST", body: {name, content_base64: archive,
+          replace: name === replacingName, include_text_files: true}});
+        const n = PPP.uploadNotice(result);
+        modal(`<h2>Source folder uploaded</h2><p>${esc(name)} · ${result.files} file(s) loaded.</p>
+          <div class="row-flex">${n.rescanIds.length ? '<button class="primary" id="up-rescan">Analyse matching findings</button>' : ''}
+            <button id="source-scans">Upload scan results</button><button id="up-notnow">Close</button></div>`);
+        $("#source-scans").onclick = openScanUpload;
+        $("#up-notnow").onclick = () => { closeModal(); route(); };
+        if ($("#up-rescan")) $("#up-rescan").onclick = async () => { closeModal(); await runAnalysis(n.rescanIds); location.hash = "#/workbench"; route(); };
+        $("#source-scans").focus();
+      } catch (error) {
+        status.textContent = error.message;
+        if (error.status === 409) { replacingName = name; send.textContent = "Replace existing source"; }
+      } finally { send.disabled = false; }
+    };
+    nameField.oninput = () => { send.textContent = "Upload source"; replacingName = undefined; };
+  } catch (error) {
+    if (uploadStatus?.isConnected) uploadStatus.textContent = error.message;
+    else showError(error.message);
+  }
+}
+
+async function analyseUploaded(ids) {
+  closeModal();
+  await runAnalysis(ids);
+  location.hash = "#/workbench";
+  route();
+}
+
+async function uploadScans(files) {
+  const exports = Array.from(files)
+    .filter(file => /\.(json|csv)$/i.test(file.name))
+    .map(file => ({file, path: file.webkitRelativePath || file.name}));
+  if (!exports.length) {
+    const message = "Select at least one JSON or CSV scanner export.";
+    const status = $("#scan-status");
+    if (status) status.textContent = message;
+    else showError(message, openScanUpload);
+    return;
+  }
+  modal('<h2>Uploading scan results</h2><p role="status" id="scan-progress"></p>');
+  const progress = $("#scan-progress");
+  const ids = new Set(), issues = [];
+  let loaded = 0;
+  for (const {file, path} of exports) {
+    progress.textContent = `Reading ${path}…`;
+    try {
+      const result = await api("/api/upload", {method: "POST", body: {filename: file.name, content: await file.text()}});
+      loaded += result.loaded;
+      const notice = PPP.uploadNotice(result);
+      for (const id of [...result.finding_ids, ...notice.rescanIds]) ids.add(id);
+      for (const issue of [...result.errors, ...notice.warnings]) issues.push(`${path}: ${issue}`);
+      if (result.duplicates.length) issues.push(`${path}: ${result.duplicates.length} possible duplicate(s).`);
+    } catch (error) { issues.push(`${path}: ${error.message}`); }
+  }
+  modal(`<h2>Scan results uploaded</h2><p>${loaded} finding(s) loaded from ${exports.length} selected export(s).</p>
+    ${issues.length ? `<p>${issues.length} upload note(s)</p><ul class="small">${issues.slice(0, 30).map(item => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
+    <div class="row-flex"><button class="primary" id="up-an" ${ids.size ? "" : "disabled"}>Analyse now</button>
+      <button id="up-close">Close</button></div>`);
+  $("#up-close").onclick = () => { closeModal(); route(); };
+  $("#up-an").onclick = () => analyseUploaded([...ids]);
+  $(ids.size ? "#up-an" : "#up-close").focus();
+}
+
+$("#source-folder").onchange = e => { previewSource([...e.target.files]); e.target.value = ""; };
+$("#scan-files").onchange = $("#scan-folder").onchange = e => {
+  if (e.target.files.length) uploadScans(e.target.files);
+  e.target.value = "";
+};
 document.addEventListener("dragover", e => e.preventDefault());
-document.addEventListener("drop", e => { e.preventDefault(); uploadFile(e.dataTransfer.files[0]); });
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) uploadScans(e.dataTransfer.files);
+});
 
 /* ---------------------------------------------------------------- 8.2 application context (F2) */
 const FIELD_LABELS = {application_type: "What it is", internet_exposure: "Who can reach it", hosting_zone: "Where it runs",
@@ -453,6 +567,15 @@ VIEWS.repos = async main => {
 
 /* ---------------------------------------------------------------- 8.3 workbench (F5, F25) */
 const FILTERS = ["verdict", "severity", "cwe", "app", "scan_type", "review", "q", "sort"];
+const INVESTIGATION_STATUS = {
+  "not started": "Not started", "in progress": "In progress", "awaiting review": "Awaiting review",
+  "needs further review": "Further review requested", reviewed: "Reviewed",
+};
+function findingAnalysisButton(row) {
+  const label = row.verdict ? "Re-analyse" : "Analyse";
+  return `<button class="small" data-analyse-finding="${esc(row.finding_id)}" aria-label="${label} ${esc(row.finding_id)}"
+    ${row.investigation_status === "in progress" ? "disabled" : ""}>${label}</button>`;
+}
 let wbSel = 0;
 VIEWS.workbench = async main => {
   const p = route.params, all = await api("/api/findings");
@@ -473,20 +596,24 @@ VIEWS.workbench = async main => {
       {"awaiting review": "Sign-off pending", "needs further review": "Further review requested", "reviewed": "Reviewed"})}
     <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <button class="ghost" id="wb-clear">Clear filters</button></div>
-  ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>${term("CWE")}</th><th>Severity</th><th>Recommendation</th>
-    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Analyst status</th></tr></thead><tbody>
+  ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>Action</th><th>${term("CWE")}</th><th>Source</th><th>Severity</th><th>Scanner confidence</th><th>Recommendation</th>
+    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Investigation status</th><th>Final disposition</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="row" data-id="${esc(r.finding_id)}" tabindex="-1"><td><b>${esc(r.finding_id)}</b>${r.duplicate_of ? ` <span class="pill" title="Same weakness, file and lines as ${esc(r.duplicate_of)}">duplicate</span>` : ""}<br>
       <span class="small">${esc(r.title || "")}</span><br><span class="small muted">${esc(r.why || "")}</span></td>
-      <td>${esc(r.cwe || "")}</td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
+      <td>${findingAnalysisButton(r)}</td><td>${esc(r.cwe || "")}${r.category ? `<br><span class="small muted">${esc(r.category)}</span>` : ""}</td>
+      <td class="small">${esc(r.repository || "–")}${r.file_path ? `<br><code>${esc(r.file_path.split("/").pop())}</code>` : ""}</td>
+      <td>${sev(r.severity)}</td><td>${esc(r.scanner_confidence || "–")}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
       <td>${r.fp_confidence == null ? "–" : `<button class="ghost num" data-explain="fp_confidence" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.fp_confidence}</button>`}</td>
       <td>${r.reference == null ? "–" : `<button class="ghost num" data-explain="reference" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.reference}</button>`}</td><td>${r.risk}</td>
-      <td class="small">${r.review.status === "awaiting review" ? "Sign-off pending" : esc(r.review.status)}${r.review.final_label ? `<br>${badge(r.review.final_label)}` : ""}</td></tr>`).join("")}
+      <td class="small">${INVESTIGATION_STATUS[r.investigation_status]}</td>
+      <td>${r.review.final_label ? badge(r.review.final_label) : "–"}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="card empty"><div class="big">No findings match these filters</div><button id="wb-clear2">Clear filters</button></div>`}`;
   const go = () => { const q = new URLSearchParams(); $$("[data-f]", main).forEach(el => { if (el.value) q.set(el.dataset.f, el.value); }); location.hash = `#/workbench?${q}`; };
   $$("select[data-f]", main).forEach(el => { el.onchange = go; });
   $("#wb-q").onkeydown = e => { if (e.key === "Enter") go(); };
   [$("#wb-clear"), $("#wb-clear2")].forEach(b => { if (b) b.onclick = () => { location.hash = "#/workbench"; }; });
   openRows(main);
+  wireFindingAnalysis(main);
   wbSel = Math.min(wbSel, rows.length - 1);
   highlight();
 };
@@ -512,9 +639,10 @@ document.addEventListener("keydown", e => {
   }
   if (e.key === "Escape") { closePop(); closeModal(); return; }
   if (e.key === "?") { showKeys(); return; }
+  if (e.target.closest("button, a, summary")) return;
   const view = (location.hash.replace(/^#\/?/, "") || "dashboard").split(/[/?]/)[0];
   if (view === "workbench" && workbenchKeys(e)) { e.preventDefault(); return; }
-  if (view === "finding" && typeof findingKeys === "function" && findingKeys(e)) e.preventDefault();
+  if (view === "finding" && current?.verdict && findingKeys(e)) e.preventDefault();
 });
 function showKeys() {
   modal(`<h2>Keyboard shortcuts</h2><table class="t">
@@ -544,12 +672,41 @@ async function showCite(a) {
 function evidenceList(items, empty) {
   return items.length ? `<ul class="ev">${items.map(([rule, e]) => `<li><span class="pill" title="${esc(rule.title)}">${esc(rule.rule_id)}</span> ${esc(e.explanation)} ${cite(e.location)}</li>`).join("")}</ul>` : `<p class="muted small">${empty}</p>`;
 }
+function scannerEvidence(d) {
+  const f = d.finding, rule = d.scanner_rule;
+  return `<div class="grid g2" style="margin-top:14px">
+    <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
+      <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
+      <tr><th>Repository</th><td>${esc(f.repository_name || "not given")}${f.branch ? `<br>Branch ${esc(f.branch)}` : ""}${f.commit ? `<br><code>${esc(f.commit)}</code>` : ""}</td></tr>
+      <tr><th>Scanner rule</th><td>${esc(f.scanner_rule_id || "not given")}${rule ? `<br>${esc(rule.name)} · ${esc(rule.severity)}` : ""}</td></tr>
+      <tr><th>Scanner confidence</th><td>${esc(f.scanner_confidence || "not given")}${rule?.confidence_meaning ? `<br>${esc(rule.confidence_meaning)}` : ""}</td></tr>
+      ${f.affected_version ? `<tr><th>Affected version</th><td>${esc(f.affected_version)}</td></tr>` : ""}
+      ${f.remediation_guidance ? `<tr><th>Suggested fix</th><td>${esc(f.remediation_guidance)}</td></tr>` : ""}
+      ${f.missing_fields?.length ? `<tr><th>Fields the scanner left empty</th><td>${esc(f.missing_fields.join(", "))}</td></tr>` : ""}</table>
+      ${rule ? `<h3>What this rule detects</h3><p class="small">${esc(rule.detection)}</p>
+        <p class="small"><b>${esc(rule.cwe_name)}</b><br>${esc(rule.cwe_description)}</p>
+        <h3>Documented scanner limitations</h3>
+        <ul class="small">${rule.known_limitations.map(item => `<li>${esc(item)}</li>`).join("")}</ul>`
+        : f.scanner_rule_id ? '<p class="small muted">No matching scanner rule is available in the organizer package.</p>' : ""}</section>
+    <section class="card"><h2>The code it points at</h2><p class="small muted">${esc(d.location.message)} ${esc(d.target_note || "")}</p>${codeBlock(d.location.lines, f.file_path)}</section></div>`;
+}
 VIEWS.finding = async (main, fid) => {
   let d;
-  try { d = await api(`/api/findings/${encodeURIComponent(fid)}`); }
+  try { d = await api(`/api/findings/${encodeURIComponent(fid)}?analyse_if_missing=false`); }
   catch (e) { main.innerHTML = `<div class="card empty"><div class="big">Finding ${esc(fid)} is not loaded</div><p class="sub">${esc(e.message)}</p><a href="#/workbench">Back to findings</a></div>`; return; }
   current = d;
-  const f = d.finding, v = d.verdict, x = VERDICT[v.label];
+  const f = d.finding, v = d.verdict;
+  const header = `<div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
+    ${v ? staleTagsHtml(d, f.finding_id) : ""}
+    <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div>
+    ${findingAnalysisButton(d.row)}</div>`;
+  const back = '<p class="small"><a href="#/workbench">← All findings</a></p>';
+  if (!v) {
+    main.innerHTML = `${back}${header}<p role="status">${INVESTIGATION_STATUS[d.row.investigation_status]}</p>${scannerEvidence(d)}`;
+    wireFindingAnalysis(main);
+    return;
+  }
+  const x = VERDICT[v.label];
   const sup = [], con = [];
   v.rule_results.forEach(r => { r.evidence.forEach(e => sup.push([r, e])); r.contradictions.forEach(e => con.push([r, e])); });
   const checks = Object.entries(d.verification).filter(([k]) => k !== "notes");
@@ -558,21 +715,12 @@ VIEWS.finding = async (main, fid) => {
     <li><b>The two evidence boxes</b> show what points to "safe" and what points to "real".</li>
     <li><b>Your decision</b> (bottom of the page) is the only thing that settles it.</li></ol>
     <button class="ghost" id="guide-off">Got it, hide this</button></section>`;
-  main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>${guide}
-  <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>${staleTagsHtml(d, f.finding_id)}
-    <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div></div>
+  main.innerHTML = `${back}${guide}${header}
   <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
     <div class="row-flex">${badge(v.label)}<span class="small muted">${x.hint}</span>${v.guard_triggered ? `<span class="pill" title="High FP confidence with weak evidence is never trusted">guard applied</span>` : ""}</div>
     <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>${changeConditionsHtml(v)}${lookAlikesHtml(v)}
     <div class="row-flex" id="scores"></div></section>
-  <div class="grid g2" style="margin-top:14px">
-    <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
-      <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
-      <tr><th>Scanner rule</th><td>${esc(f.scanner_rule_id || "not given")}</td></tr><tr><th>Scanner confidence</th><td>${esc(f.scanner_confidence || "not given")}</td></tr>
-      ${f.affected_version ? `<tr><th>Affected version</th><td>${esc(f.affected_version)}</td></tr>` : ""}
-      ${f.remediation_guidance ? `<tr><th>Suggested fix</th><td>${esc(f.remediation_guidance)}</td></tr>` : ""}
-      ${f.missing_fields && f.missing_fields.length ? `<tr><th>Fields the scanner left empty</th><td>${esc(f.missing_fields.join(", "))}</td></tr>` : ""}</table></section>
-    <section class="card"><h2>The code it points at</h2><p class="small muted">${esc(d.location.message)} ${esc(d.target_note || "")}</p>${codeBlock(d.location.lines, f.file_path)}</section></div>
+  ${scannerEvidence(d)}
   <div class="grid g2" style="margin-top:14px" id="tour-evidence">
     <section class="card ev-sup"><h2>Evidence it is safe <span class="small muted">(supports a false positive)</span></h2>${evidenceList(sup, "No rule found all the evidence it needs to call this safe.")}</section>
     <section class="card ev-con"><h2>Evidence it is real <span class="small muted">(contradicts a false positive)</span></h2>${evidenceList(con, "Nothing found contradicts the false-positive idea.")}</section></div>
@@ -582,7 +730,7 @@ VIEWS.finding = async (main, fid) => {
       <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
     <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
       <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
-  if ($("#rescan-one")) $("#rescan-one").onclick = async () => { try { await runAnalysis([f.finding_id]); route(); } catch (e) { /* the banner explains */ } };
+  wireFindingAnalysis(main);
   const goff = $("#guide-off"); if (goff) goff.onclick = () => { localStorage.setItem("pp-guide-off", "1"); $("#pp-guide").remove(); };
   const holder = $("#sections");
   SECTIONS.sort((a, b) => a[0] - b[0]).forEach(([, html]) => holder.insertAdjacentHTML("beforeend", html(d)));
@@ -775,7 +923,7 @@ function lookAlikesHtml(v) {
 }
 function staleTagsHtml(d, fid) {
   const s = PPP.staleInfo(d);
-  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-fid="${esc(fid)}">Re-scan</button>` : "";
+  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-analyse-finding="${esc(fid)}">Re-scan</button>` : "";
 }
 function findingKeys(e) {
   const k = e.key.toLowerCase();
@@ -853,13 +1001,15 @@ function tourSteps(rows) {
   const by = v => (rows || []).find(r => r.verdict === v && !r.duplicate_of);
   if (!rows || !rows.length) return steps.concat([{title: "Load data to continue", text: "Press Load demo data, then choose Show me again to see a false positive, a valid finding, an inconclusive case, the override, the audit trail and the export."}]);
   const fp = by("LIKELY_FALSE_POSITIVE"), valid = by("LIKELY_VALID"), nmr = by("NEEDS_MANUAL_REVIEW");
+  const sample = fp || valid || nmr;
+  if (!sample) return steps.concat([{title: "Analyse a finding", text: "Choose Analyse on a row to see its recommendation and evidence.", at: "#wb", go: "#/workbench"}]);
   steps.push({title: "3. Your summary", text: "Green, amber and red show how the findings split. The 'Next best action' card tells you the one thing to do now.", at: "#tour-verdicts", go: "#/dashboard"});
   if (fp) steps.push({title: `4. A false positive (${fp.finding_id})`, text: "The scanner flagged this, but the evidence shows the code is protected. Read the coloured box, then the proof below it.", at: "#tour-verdict", go: `#/finding/${fp.finding_id}`});
   if (valid) steps.push({title: `5. A true positive (${valid.finding_id})`, text: "Here a real route reaches the flagged line with no protection. The routes list shows each path and whether it is guarded.", at: "#tour-paths", go: `#/finding/${valid.finding_id}`});
   if (nmr) steps.push({title: `6. An inconclusive case (${nmr.finding_id})`, text: "Key facts are missing, so ProofPath will not guess. It names what is missing and what would change the answer.", at: "#tour-flip", go: `#/finding/${nmr.finding_id}`});
   steps.push({title: "7. Override and record your decision", text: "Type your name, then accept, override or ask for more review. Your decision is signed and added to the record.", at: "#tour-review"});
   steps.push({title: "8. The audit trail", text: "Every action is listed in order. Each entry carries a fingerprint of the one before it, so edits would show.", at: "#view", go: "#/audit"});
-  steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${(fp || valid || nmr).finding_id}`});
+  steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${sample.finding_id}`});
   return steps;
 }
 function demoSteps(rows) {
@@ -870,7 +1020,7 @@ function demoSteps(rows) {
   const nmr = picked.find(r => r.verdict === "NEEDS_MANUAL_REVIEW") || by("NEEDS_MANUAL_REVIEW");
   const S = [
     {title: "Demo: what ProofPath does", text: "A code scanner raises alarms, and many are harmless. ProofPath reads the code behind each alarm, traces every route to the flagged line, checks what protects it, and gives one of three answers: False positive, Needs review, or True positive. This demo walks through every part of the app. It never accepts or closes anything for you."},
-    {title: "1. Load the data", text: "Load demo data fills the app with practice findings and analyses them. If findings are already loaded, the demo uses those and changes nothing. You can also use Upload findings, or the Check my code page, for your own files.", at: "#btn-demo", go: "#/dashboard"},
+    {title: "1. Load the data", text: "Load demo data fills the app with practice findings and analyses them. If findings are already loaded, the demo uses those and changes nothing. Use Upload to add your own scan results.", at: "#btn-demo", go: "#/dashboard"},
     {title: "2. The progress bar", text: "Load data, Analyse, Review, Export. The bar shows where you are and moves on as you work.", at: "#journey", go: "#/dashboard"},
     {title: "3. Next best action", text: "This card names the one thing to do now, starting with the findings that need a person most.", at: "#tour-next", go: "#/dashboard"},
     {title: "4. How the findings split", text: "Green is false positive, amber is needs review, red is true positive. Click a card to see its list. The saved-time figure is an estimate.", at: "#tour-verdicts", go: "#/dashboard"},

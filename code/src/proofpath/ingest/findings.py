@@ -11,6 +11,7 @@ import io
 import json
 import zipfile
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,20 @@ OFFICIAL_FIELD_MAP: dict[str, str | None] = {
     "repo_url": None,  # display only: never contacted (plan task 4.1)
 }
 OFFICIAL_KEYS = {"finding_id", "file_name", "primary_cwe", "start_line"}
+
+
+@lru_cache(maxsize=4)
+def load_scanner_rules(path: Path | None) -> dict[str, dict[str, Any]]:
+    """Read the organizer's scanner rules directly from the local package."""
+    if path is None:
+        return {}
+    with zipfile.ZipFile(path) as archive:
+        rules = (
+            json.loads(archive.read(name))
+            for name in archive.namelist()
+            if "/05_scanner_rules/" in "/" + name and name.endswith(".json")
+        )
+        return {rule["rule_id"]: rule for rule in rules}
 
 
 @dataclass

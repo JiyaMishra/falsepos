@@ -29,6 +29,12 @@ The engine is fully deterministic: no AI model, no randomness, no network. A per
 - **Export.** JSON, Markdown, or a self-contained print-ready HTML evidence report.
 - **Self-explanatory UI.** A guided first-visit tour, plain-language labels, glossary tooltips, and "Explain this" on every score. Colours are green / amber / red, always with text. Empty, loading and error states are clear.
 
+## Architecture
+
+![ProofPath architecture](artifacts/arch/proofpath.svg)
+
+The browser filters and packages source files, and FastAPI validates both source snapshots and scanner imports. The Python engine traces Java/Spring routes, checks guards by weakness type, and produces FP confidence and evidence quality with receipts.
+
 ## Quick start
 
 Needs Python 3.12 or newer.
@@ -206,3 +212,7 @@ ProofPath **never auto-closes a finding**. It only recommends. Every finding sta
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks to run before a pull request and the code conventions.
+
+## Team
+
+Team 35 owns the analysis engine, its evaluation, the review workflow, and the submission. Roster from the [organiser manifest](submission.yaml): `prabhavism`, `filo8856`, `Priyanshu-32676`, `LowSpecIshaan`, and `JiyaMishra`.

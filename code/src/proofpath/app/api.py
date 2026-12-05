@@ -111,6 +111,18 @@ class CodeUpload(BaseModel):
     name: str
     content_base64: str
     replace: bool = False
+    include_text_files: bool = False
+
+
+@router.get("/code/policy")
+def upload_code_policy():
+    from proofpath.localcode import MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
+    from proofpath.uploadcode import MAX_TOTAL_BYTES, MAX_ZIP_BYTES
+    return {
+        "skip_dirs": sorted(SKIP_DIRS), "secret_names": SECRET_NAMES.pattern,
+        "max_file_bytes": MAX_FILE_BYTES, "max_files": MAX_FILES,
+        "max_total_bytes": MAX_TOTAL_BYTES, "max_zip_bytes": MAX_ZIP_BYTES,
+    }
 
 
 @router.post("/code")
@@ -128,7 +140,8 @@ def upload_code(req: CodeUpload):
     if reg.get(name) is not None and not req.replace:
         raise HTTPException(409, f"Code named {name!r} is already loaded. Choose Replace to use the new zip instead.")
     try:
-        snap = ZipUploadSnapshot(name, base64.b64decode(req.content_base64, validate=True))
+        snap = ZipUploadSnapshot(name, base64.b64decode(req.content_base64, validate=True),
+                                 include_text_files=req.include_text_files)
     except (binascii.Error, ValueError) as e:
         raise HTTPException(
             400, str(e) if isinstance(e, BadArchiveError) else "The upload was not valid base64."
@@ -190,9 +203,9 @@ def findings(
 
 
 @router.get("/findings/{fid}")
-def finding_detail(fid: str):
+def finding_detail(fid: str, analyse_if_missing: bool = True):
     try:
-        return svc().detail(fid)
+        return svc().detail(fid, analyse_if_missing=analyse_if_missing)
     except KeyError as e:
         _404(e)
 

@@ -4,10 +4,3 @@ services:
     image: proofpath:local
     ports:
       - "127.0.0.1:${PROOFPATH_PORT:-8080}:8080"
-    volumes:
-      - type: bind
-        source: ${PROOFPATH_DATA_DIR:-./official_data}
-        target: /app/official
-        read_only: true
-        bind:
-          create_host_path: true

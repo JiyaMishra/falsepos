@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 380" role="img" aria-labelledby="title desc">
+  <title id="title">ProofPath architecture</title>
+  <desc id="desc">FastAPI validates source and scan uploads. The Java analysis engine traces routes, checks guards and scores findings. A reviewer records a decision and can export evidence. The bundled demo also feeds the analysis.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0 0 L8 4.5 L0 9Z" fill="#56876e"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="380" rx="20" fill="#101c19"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="36" y="49" fill="#f1faf5" font-size="27" font-weight="700">ProofPath architecture</text>
+    <text x="36" y="77" fill="#b8d1c4" font-size="15">Scanner findings and source code become a reproducible review record.</text>
+    <g fill="#1a3029" stroke="#56876e" stroke-width="1.3">
+      <rect x="36" y="120" width="224" height="126" rx="12"/>
+      <rect x="295" y="120" width="224" height="126" rx="12"/>
+      <rect x="554" y="120" width="224" height="126" rx="12"/>
+      <rect x="813" y="120" width="231" height="126" rx="12"/>
+      <rect x="295" y="281" width="224" height="65" rx="12"/>
+      <rect x="813" y="281" width="231" height="65" rx="12"/>
+    </g>
+    <g fill="none" stroke="#56876e" stroke-width="2.5" marker-end="url(#arrow)">
+      <path d="M263 183H289"/><path d="M522 183H548"/><path d="M781 183H807"/>
+      <path d="M407 278V252"/><path d="M928 249V275"/>
+    </g>
+    <g fill="#f1faf5" font-size="18" font-weight="700">
+      <text x="54" y="153">Browser uploads</text>
+      <text x="313" y="153">FastAPI intake</text>
+      <text x="572" y="153">Static analysis</text>
+      <text x="831" y="153">Review workbench</text>
+      <text x="313" y="307">Bundled dataset</text>
+      <text x="831" y="307">Audit and export</text>
+    </g>
+    <g fill="#b8d1c4" font-size="14">
+      <text x="54" y="181">Filter source via .gitignore</text>
+      <text x="54" y="202">Package read-only snapshot</text>
+      <text x="54" y="223">Select scanner JSON or CSV</text>
+      <text x="313" y="181">Validate paths and formats</text>
+      <text x="313" y="202">Match findings to source</text>
+      <text x="313" y="223">Add application context</text>
+      <text x="572" y="181">Parse Java and trace routes</text>
+      <text x="572" y="202">Check guards and rule evidence</text>
+      <text x="572" y="223">Compute two scores</text>
+      <text x="831" y="181">Inspect supporting evidence</text>
+      <text x="831" y="202">Check gaps and score receipts</text>
+      <text x="831" y="223">Record a human decision</text>
+      <text x="313" y="328">Official ZIP and team examples</text>
+      <text x="831" y="328">Hash-chain and evidence report</text>
+    </g>
+  </g>
+</svg>

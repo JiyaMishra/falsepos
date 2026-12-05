@@ -65,6 +65,43 @@ def test_findings_filters_and_detail(client):
 
 
 @needs_official
+def test_inspect_finding_before_analysis_and_show_its_scanner_rule(client):
+    client.post("/api/demo")
+    url = "/api/findings/CASE-014"
+    options = {"analyse_if_missing": "false"}
+    detail = client.get(url, params=options).json()
+    assert detail["verdict"] is None
+    assert detail["row"]["investigation_status"] == "not started"
+    assert any(line["flagged"] for line in detail["location"]["lines"])
+    rule = detail["scanner_rule"]
+    assert rule["id"] == "CWE-306-SYNTH"
+    assert rule["confidence_meaning"] == "No security dependency or filter found in the module."
+    assert "Does not resolve servlet FilterRegistrationBean URL patterns." in rule["known_limitations"]
+    assert client.get("/api/dashboard").json()["analysed"] == 0
+
+    job = client.post("/api/analyse", json={"finding_ids": ["CASE-014"]}).json()
+    assert wait(client, job)["status"] == "done"
+    analysed = client.get(url, params=options).json()
+    assert analysed["verdict"]["label"] == "LIKELY_FALSE_POSITIVE"
+    assert analysed["row"]["investigation_status"] == "awaiting review"
+    assert analysed["review"]["final_label"] is None
+    assert analysed["scanner_rule"] == rule
+    assert client.get("/api/dashboard").json()["analysed"] == 1
+
+    review = client.post(url + "/review", json={"action": "ACCEPT", "reviewer": "Test reviewer"})
+    assert review.status_code == 200
+    reviewed = client.get(url, params=options).json()
+    assert reviewed["row"]["investigation_status"] == "reviewed"
+    assert reviewed["review"]["final_label"] == "LIKELY_FALSE_POSITIVE"
+
+
+def test_inspect_uploaded_finding_with_no_matching_scanner_rule(client):
+    client.post("/api/upload", json={"filename": "dump.csv", "content": CSV})
+    detail = client.get("/api/findings/U-1", params={"analyse_if_missing": "false"}).json()
+    assert detail["verdict"] is None and detail["scanner_rule"] is None
+
+
+@needs_official
 def test_context_and_repos(client):
     client.post("/api/demo")
     c = client.get("/api/context/APP-T35-LAB").json()
