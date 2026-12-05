@@ -35,13 +35,13 @@ def test_upload_analyse_review_export(monkeypatch):
     assert pkg["scores"]["fp_confidence"]["factors"] and pkg["scores"]["reference"]["factors"]
     files = {f["file"].rsplit("/", 1)[-1] for f in pkg["inspected_files"]}
     assert {"SupportReassignService.java", "TicketTransferRepository.java"} <= files
-    assert pkg["disclaimer"].startswith("Scores are decision support, not approval")
+    assert "disclaimer" not in pkg
     assert pkg["next_action"].startswith("Fix the defect")
 
     md = c.get("/api/findings/E2E-1/export", params={"format": "md"})
     assert md.headers["content-disposition"].endswith('.md"') and "## Rule results" in md.text
     page = c.get("/api/findings/E2E-1/export", params={"format": "html"}).text
-    assert "@media print" in page and "<script" not in page and "Scores are decision support" in page
+    assert "@media print" in page and "<script" not in page and "decision support" not in page
 
     actions = [e["action"] for e in c.get("/api/audit").json()]
     assert actions == ["UPLOAD", "ANALYSE", "REVIEW", "EXPORT", "EXPORT", "EXPORT"]

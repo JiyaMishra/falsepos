@@ -120,13 +120,13 @@ def test_demo_script_falls_back_and_never_repeats():
 # ---- wiring in the page (static)
 def test_page_loads_the_helpers_before_the_app_and_has_the_new_controls():
     assert HTML.index("/static/journey.js") < HTML.index("/static/app.js")
-    for needle in ('id="journey"', 'id="btn-script"', 'id="btn-tour"'):
+    for needle in ('id="journey"', 'id="btn-demotour"', 'id="btn-tour"'):
         assert needle in HTML
 
 
 def test_app_uses_the_helpers_everywhere_the_plan_says():
     for needle in ("PPJ.steps", "PPJ.nextAction", "PPJ.queueOrder", "PPJ.split", "PPJ.scoreBar", "PPJ.pickDemoCases",
-                   "refreshJourney()", "startTour(", "scriptSteps", "tourSteps"):
+                   "refreshJourney()", "startTour(", "demoSteps", "tourSteps"):
         assert needle in JS, needle
 
 

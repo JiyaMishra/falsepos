@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from proofpath import __version__
 from proofpath.models import VerdictLabel
 
-DISCLAIMER = "Scores are decision support, not approval. Only a human reviewer sets the final outcome."
 
 
 def next_action(label: VerdictLabel, review: dict, verdict: dict) -> str:
@@ -59,7 +58,6 @@ def package(svc, fid: str) -> dict:
         "title": f"Evidence package: {fid}",
         "generated_by": f"ProofPath {__version__} (deterministic; no AI model)",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "disclaimer": DISCLAIMER,
         "finding": d["finding"],
         "context": d["context"], "context_missing": d["context_missing"], "verification": d["verification"],
         "recommendation": {"label": label.value, "plain": label.plain_label, "official_value": label.official_value,
@@ -95,7 +93,7 @@ def _receipt_md(b: dict) -> list[str]:
 
 def to_markdown(pkg: dict) -> str:
     f, r = pkg["finding"], pkg["recommendation"]
-    md = [f"# {pkg['title']}", "", f"> {pkg['disclaimer']}", "",
+    md = [f"# {pkg['title']}", "",
           f"**Recommendation:** {r['plain']} (`{r['label']}`, organisers' value `{r['official_value']}`)",
           f"**Why:** {r['why']}", f"**What would change it:** {r['what_would_change']}",
           f"**Proof:** {r['proof']}", f"**Devil's advocate:** {r['devils_advocate']}",
@@ -193,7 +191,6 @@ code{{font-size:12px}}
 </style></head><body>
 <h1>{e(pkg['title'])}</h1><div>{e(pkg['finding'].get('title') or '')} · CWE-{e(pkg['finding'].get('cwe'))} ·
 {e(pkg['finding'].get('severity'))} · generated {e(pkg['generated_at'])}</div>
-<p class=disc>{e(pkg['disclaimer'])}</p>
 <div class=verdict><div class=label>{e(r['plain'])}</div>
 <p><b>Why:</b> {e(r['why'])}</p><p><b>What would change it:</b> {e(r['what_would_change'])}</p>
 <p><b>Proof:</b> {e(r['proof'])}</p><p><b>Devil's advocate:</b> {e(r['devils_advocate'])}</p>

@@ -48,9 +48,9 @@ class VerdictLabel(str, Enum):
     @property
     def plain_label(self) -> str:
         return {
-            "LIKELY_FALSE_POSITIVE": "Likely false positive",
+            "LIKELY_FALSE_POSITIVE": "False positive",
             "NEEDS_MANUAL_REVIEW": "Needs review",
-            "LIKELY_VALID": "Likely valid",
+            "LIKELY_VALID": "True positive",
         }[self.value]
 
     @property

@@ -30,9 +30,9 @@ function term(text, key = text) {
 
 /* ---------------------------------------------------------------- verdict colours (green / amber / red) */
 const VERDICT = {
-  LIKELY_FALSE_POSITIVE: {text: "Likely false positive", icon: "✓", hint: "Evidence says the code is safe as it stands.", action: "Probably safe. Check the proof, then accept it."},
+  LIKELY_FALSE_POSITIVE: {text: "False positive", icon: "✓", hint: "Evidence says the code is safe as it stands.", action: "Probably safe. Check the proof, then accept it."},
   NEEDS_MANUAL_REVIEW: {text: "Needs review", icon: "!", hint: "Evidence is missing or points both ways: a person must look.", action: "Look at it yourself: something is missing or conflicting."},
-  LIKELY_VALID: {text: "Likely valid", icon: "✕", hint: "Evidence shows a real route to the problem.", action: "Probably a real problem. It should be fixed."},
+  LIKELY_VALID: {text: "True positive", icon: "✕", hint: "Evidence shows a real route to the problem.", action: "Probably a real problem. It should be fixed."},
 };
 function badge(v) {
   const x = VERDICT[v];
@@ -203,8 +203,7 @@ VIEWS.dashboard = async main => {
     <div class="card"><h2>By severity</h2>${bars(d.by_severity)}<h2 style="margin-top:14px">By scan type</h2>${bars(d.by_scan_type)}
       <p class="small muted">${d.guard_triggered} finding(s) looked safe but had thin evidence, so the guard sent them to a person.
       ${d.duplicates} duplicate(s) were detected.</p></div></div>
-  ${d.load_errors.length ? `<div class="card" style="margin-top:14px"><h2>Rows that could not be loaded (${d.load_errors.length})</h2><ul class="small">${d.load_errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
-  <p class="disclaimer">Scores are decision support, not approval.</p>`;
+  ${d.load_errors.length ? `<div class="card" style="margin-top:14px"><h2>Rows that could not be loaded (${d.load_errors.length})</h2><ul class="small">${d.load_errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}`;
   $$("tr.row", main).forEach(tr => tr.onclick = () => { location.hash = `#/finding/${tr.dataset.id}`; });
   $("#next-go").onclick = () => na.action === "demo" ? loadDemo() : na.action === "analyse" ? runAnalysis().then(route) : (location.hash = na.href);
 };
@@ -521,8 +520,7 @@ VIEWS.finding = async (main, fid) => {
   <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
     <div class="row-flex">${badge(v.label)}<span class="small muted">${x.hint}</span>${v.guard_triggered ? `<span class="pill" title="High FP confidence with weak evidence is never trusted">guard applied</span>` : ""}</div>
     <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>${changeConditionsHtml(v)}${lookAlikesHtml(v)}
-    <div class="row-flex" id="scores"></div>
-    <p class="disclaimer">Scores are decision support, not approval. Only a person sets the final outcome.</p></section>
+    <div class="row-flex" id="scores"></div></section>
   <div class="grid g2" style="margin-top:14px">
     <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
       <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
@@ -608,8 +606,7 @@ function classification(v, basis) {
 }
 function explainHtml(d, which) {
   const v = d.verdict, b = v[which], info = SCORE_INFO[which];
-  return `<h3 style="margin-top:0">${term(info.name, info.key)}: ${b.total} / 100</h3>${waterfall(b, v.thresholds)}
-    <p class="disclaimer">Scores are decision support, not approval.</p>`;
+  return `<h3 style="margin-top:0">${term(info.name, info.key)}: ${b.total} / 100</h3>${waterfall(b, v.thresholds)}`;
 }
 const scoreChip = (b, which, thresholds) => { const s = PPJ.scoreBar(b.total, thresholds, which === "fp_confidence" ? "fp" : "ref");
   return `<span class="chip scorebar"><span>${esc(SCORE_INFO[which].name)} <b>${b.total}</b>/100</span>
@@ -619,8 +616,7 @@ SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-
   <p class="small muted">Every point comes from a listed factor with a fixed weight (configurable). Hover a line for the reason.</p>
   <div class="grid g2"><div><h3>${term("FP confidence")}: ${d.verdict.fp_confidence.total}</h3>${waterfall(d.verdict.fp_confidence, d.verdict.thresholds)}</div>
   <div><h3>${term("Evidence quality", "evidence quality")}: ${d.verdict.reference.total}</h3>${waterfall(d.verdict.reference, d.verdict.thresholds)}</div></div>
-  <h3>How the recommendation follows from the scores</h3>${classification(d.verdict, d.decision_basis)}
-  <p class="disclaimer"><b>Scores are decision support, not approval.</b></p></section>`,
+  <h3>How the recommendation follows from the scores</h3>${classification(d.verdict, d.decision_basis)}</section>`,
   d => {
     $("#scores").innerHTML = scoreChip(d.verdict.fp_confidence, "fp_confidence", d.verdict.thresholds) + scoreChip(d.verdict.reference, "reference", d.verdict.thresholds);
   }]);
@@ -791,7 +787,7 @@ d => {
   };
 }]);
 
-/* ---------------------------------------------------------------- guided tour: spotlight "Show me" mode and the four-case demo script */
+/* ---------------------------------------------------------------- guided tour: spotlight "Show me" mode and the full Demo */
 const TOUR_BASE = [
   {title: "Welcome to ProofPath", text: "Security scanners raise many alarms that turn out to be harmless. ProofPath reads the code behind each alarm and shows the evidence for and against it. A person always decides."},
   {title: "1. Load the data", text: "One click loads the practice findings (and the official cases if their zip is installed) and analyses them. You can also upload your own JSON or CSV.", at: "#btn-demo", go: "#/dashboard"},
@@ -811,18 +807,52 @@ function tourSteps(rows) {
   steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${(fp || valid || nmr).finding_id}`});
   return steps;
 }
-function scriptSteps(rows) {
-  const cases = PPJ.pickDemoCases(rows);
-  if (!cases.length) return tourSteps([]);
-  const steps = cases.map((c, i) => ({title: `Case ${i + 1} of ${cases.length}: ${c.label} (${c.id})`, text: c.why + " Read the answer, then check the proof.", at: "#tour-verdict", go: `#/finding/${c.id}`}));
-  steps.push({title: "Finish: decide and keep the record", text: "Record your decision on any case, then open the audit trail to see it.", at: "#tour-review"});
-  return steps;
+function demoSteps(rows) {
+  const by = v => (rows || []).find(r => r.verdict === v && !r.duplicate_of);
+  const picked = PPJ.pickDemoCases(rows || []).map(p => (rows || []).find(r => r.finding_id === p.id)).filter(Boolean);
+  const fp = picked.find(r => r.verdict === "LIKELY_FALSE_POSITIVE") || by("LIKELY_FALSE_POSITIVE");
+  const tp = picked.find(r => r.verdict === "LIKELY_VALID") || by("LIKELY_VALID");
+  const nmr = picked.find(r => r.verdict === "NEEDS_MANUAL_REVIEW") || by("NEEDS_MANUAL_REVIEW");
+  const S = [
+    {title: "Demo: what ProofPath does", text: "A code scanner raises alarms, and many are harmless. ProofPath reads the code behind each alarm, traces every route to the flagged line, checks what protects it, and gives one of three answers: False positive, Needs review, or True positive. This demo walks through every part of the app. It never accepts or closes anything for you."},
+    {title: "1. Load the data", text: "Load demo data fills the app with practice findings and analyses them. If findings are already loaded, the demo uses those and changes nothing. You can also use Upload findings, or the Check my code page, for your own files.", at: "#btn-demo", go: "#/dashboard"},
+    {title: "2. The progress bar", text: "Load data, Analyse, Review, Export. The bar shows where you are and moves on as you work.", at: "#journey", go: "#/dashboard"},
+    {title: "3. Next best action", text: "This card names the one thing to do now, starting with the findings that need a person most.", at: "#tour-next", go: "#/dashboard"},
+    {title: "4. How the findings split", text: "Green is false positive, amber is needs review, red is true positive. Click a card to see its list. The saved-time figure is an estimate.", at: "#tour-verdicts", go: "#/dashboard"},
+    {title: "5. The review queue", text: "Findings are ordered by risk: severity combined with how uncertain the evidence is. Click any row to open it.", at: "#view table", go: "#/dashboard"},
+    {title: "6. The Findings list", text: "Filter by answer, severity or search text, and sort the list. This is your working to-do list.", at: "#tour-filters", go: "#/workbench"},
+  ];
+  if (fp) S.push(
+    {title: `7. A false positive (${fp.finding_id})`, text: "The scanner flagged this line, but the evidence shows it is safe. The coloured box gives the answer and the reason in plain words.", at: "#tour-verdict", go: `#/finding/${fp.finding_id}`},
+    {title: "8. Two scores, no mystery", text: "False-positive confidence shows how strong the case is. Evidence quality shows how good the references are. The marker is the threshold, and the Why? button explains each score.", at: "#tour-verdict", go: `#/finding/${fp.finding_id}`},
+    {title: "9. Routes and guards", text: "Every route to the flagged line is listed, with the checks on the way. An identity check alone is never counted as protection on an access problem.", at: "#tour-paths", go: `#/finding/${fp.finding_id}`},
+    {title: "10. Score receipts", text: "Every point in a score is listed with where it came from, so the numbers can be checked by hand.", at: "#tour-receipt", go: `#/finding/${fp.finding_id}`});
+  if (tp) S.push(
+    {title: `11. A true positive (${tp.finding_id})`, text: "Here a real route reaches the flagged line with no protection on it. ProofPath says so and shows the route.", at: "#tour-verdict", go: `#/finding/${tp.finding_id}`},
+    {title: "12. Try it", text: "Test a what-if: change one fact and see how the answer would move. This is only a preview and changes nothing.", at: "#tour-tryit", go: `#/finding/${tp.finding_id}`});
+  if (nmr) S.push(
+    {title: `13. Needs review (${nmr.finding_id})`, text: "Key facts are missing, so ProofPath will not guess. It names what is missing and what would change the answer.", at: "#tour-flip", go: `#/finding/${nmr.finding_id}`});
+  S.push(
+    {title: "14. Applications", text: "Each application has facts such as owner and internet exposure. Missing facts make verdicts less certain, and this page shows which are missing.", at: "#view", go: "#/apps"},
+    {title: "15. Code snapshots", text: "These are the code copies that get checked. Upload a zip of your source here, or add a folder from your computer in the desktop app.", at: "#zip-card", go: "#/repos"},
+    {title: "16. Check my code", text: "The quick path for your own data: pick the findings file and the source zip, press one button, and see the result table.", at: "#ck-card", go: "#/check"});
+  const last = fp || tp || nmr;
+  if (last) S.push({title: "17. Your decision", text: "Type your name, then Accept, Edit or Needs review. An override needs a note of at least 10 characters. Nothing is decided until you press a button.", at: "#tour-review", go: `#/finding/${last.finding_id}`});
+  S.push(
+    {title: "18. The audit trail", text: "Every action is listed in order. Each entry carries the fingerprint of the one before it, so any edit would show.", at: "#view", go: "#/audit"});
+  if (last) S.push({title: "19. Export the evidence", text: "On any finding, download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${last.finding_id}`});
+  S.push({title: "That is the whole app", text: "Press Demo again any time. To use your own data, open Check my code."});
+  return S;
 }
 let TOUR_STEPS = TOUR_BASE;
 async function startTour(mode = "tour") {
   let rows = [];
   try { rows = await api("/api/findings"); } catch (e) { rows = []; }
-  TOUR_STEPS = mode === "script" ? scriptSteps(rows) : tourSteps(rows);
+  if (mode === "demo" && !rows.length) {
+    try { await api("/api/demo", {method: "POST"}); await runAnalysis(); rows = await api("/api/findings"); }
+    catch (e) { showError(e.message); return; }
+  }
+  TOUR_STEPS = mode === "demo" ? demoSteps(rows) : tourSteps(rows);
   tour(0);
 }
 function tour(step = 0) {
@@ -844,5 +874,5 @@ function tour(step = 0) {
   }, s.go ? 500 : 0);
 }
 $("#btn-tour").onclick = () => startTour("tour");
-$("#btn-script").onclick = () => startTour("script");
+$("#btn-demotour").onclick = () => startTour("demo");
 window.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem("pp-toured")) startTour("tour"); });

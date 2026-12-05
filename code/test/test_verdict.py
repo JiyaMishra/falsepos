@@ -112,14 +112,14 @@ def test_flip_for_unguarded_route_names_the_route_and_rescoring():
 @needs_official
 def test_flip_for_a_gap_gives_both_outcomes():
     v = run("CASE-016").verdict
-    assert "would make it likely false positive" in v.what_would_change
-    assert "if it does not, that would make it likely valid" in v.what_would_change
+    assert "would make it false positive" in v.what_would_change
+    assert "if it does not, that would make it true positive" in v.what_would_change
 
 
 def test_flip_for_contradictory_evidence_removes_the_contradiction():
     a = run("T35-FLT-008")
     assert "MailConfig.java" in a.verdict.what_would_change
-    assert "likely false positive" in a.verdict.what_would_change
+    assert "false positive" in a.verdict.what_would_change
 
 
 def test_flip_for_false_positive_adds_an_unprotected_route():
@@ -130,8 +130,8 @@ def test_flip_for_false_positive_adds_an_unprotected_route():
 @needs_official
 def test_devils_advocate_argues_the_other_side():
     v = run("CASE-006").verdict
-    assert v.devils_advocate.startswith("Case for likely false positive: 1 of 2 route(s) are checked by "
+    assert v.devils_advocate.startswith("Case for false positive: 1 of 2 route(s) are checked by "
                                         "PayrollAccessPolicy.requirePayrollAdmin")
     fp = fixture("safe").verdict
-    assert fp.devils_advocate.startswith("Case for likely valid:")
+    assert fp.devils_advocate.startswith("Case for true positive:")
     assert run("CASE-016").verdict.devils_advocate.startswith("Case for deciding now")

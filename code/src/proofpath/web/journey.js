@@ -61,10 +61,10 @@
       take(r => fp(r) && /unreachable|dead|unused|never called/i.test(r.title + " " + (r.why || "")), "Dead code", "The flagged line can never run."),
       take(r => fp(r) && /credential|password|secret|token|key/i.test(r.title), "Externalised secret", "The value is read from configuration, not written in code."),
       take(r => fp(r) && /authoriz|authenticat|identifier|endpoint/i.test(r.title), "Upstream control", "A check upstream protects every route."),
-      take(r => r.verdict === "LIKELY_VALID", "Likely valid", "A real route reaches the flaw."),
+      take(r => r.verdict === "LIKELY_VALID", "True positive", "A real route reaches the flaw."),
       take(r => r.verdict === "NEEDS_MANUAL_REVIEW", "Not enough evidence", "Key facts are missing, so a person must decide."),
     ];
-    const fallbacks = [["LIKELY_FALSE_POSITIVE", "False positive"], ["LIKELY_VALID", "Likely valid"], ["NEEDS_MANUAL_REVIEW", "Not enough evidence"]];
+    const fallbacks = [["LIKELY_FALSE_POSITIVE", "False positive"], ["LIKELY_VALID", "True positive"], ["NEEDS_MANUAL_REVIEW", "Not enough evidence"]];
     const picked = out.filter(Boolean);
     for (const [v, label] of fallbacks) {
       if (picked.length >= 4) break;

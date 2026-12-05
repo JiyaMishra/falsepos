@@ -366,12 +366,12 @@ def _case_for_fp(s: Signals, ctx) -> str:
 
 def devils_advocate(s: Signals, d: Decision, fp: ScoreBreakdown, ctx=None) -> str:
     if d.label is VerdictLabel.LIKELY_FALSE_POSITIVE:
-        return "Case for likely valid: " + _case_for_valid(s)
+        return "Case for true positive: " + _case_for_valid(s)
     if d.label is VerdictLabel.LIKELY_VALID:
-        return "Case for likely false positive: " + _case_for_fp(s, ctx)
+        return "Case for false positive: " + _case_for_fp(s, ctx)
     if fp.total >= 50:
-        return "Case for deciding now (likely false positive): " + _case_for_fp(s, ctx)
-    return "Case for deciding now (likely valid): " + _case_for_valid(s)
+        return "Case for deciding now (false positive): " + _case_for_fp(s, ctx)
+    return "Case for deciding now (true positive): " + _case_for_valid(s)
 
 
 def flip_sentence(s: Signals, d: Decision, fp_cfg, ref_cfg, fp=None, ref=None) -> str:

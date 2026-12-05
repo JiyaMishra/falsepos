@@ -79,7 +79,7 @@ def test_overrides_need_a_ten_character_note(action, notes, blocked):
 def test_page_wiring_and_rules():
     assert HTML.index("/static/panels.js") < HTML.index("/static/app.js")
     for needle in ("PPP.changeConditions", "PPP.lookAlikes", "PPP.staleInfo", "PPP.uploadNotice", "PPP.guardWording", "PPP.noteProblem",
-                   "rescan-one", "up-rescan", "up-notnow", "Each item is weighed on its own", "code changed since review", "Decision support only"):
+                   "rescan-one", "up-rescan", "up-notnow", "Each item is weighed on its own", "code changed since review"):
         assert needle in JS or needle in HTML, needle
 
 

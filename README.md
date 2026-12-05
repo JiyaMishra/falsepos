@@ -6,7 +6,7 @@ ProofPath helps a security analyst decide whether a scanner finding is real or a
 - checks each route for a relevant guard;
 - weighs the result against a catalogue of documented false-positive rules.
 
-The result is a recommendation (**likely false positive**, **needs manual review** or **likely valid**), backed by:
+The result is a recommendation (**false positive**, **needs manual review** or **true positive**), backed by:
 - two explainable scores, each with an itemised receipt;
 - clickable evidence for and against;
 - a plain sentence saying why, and what would change the recommendation.
@@ -103,7 +103,7 @@ Tests for the official cases are skipped when the ZIP is unavailable. To include
    - breakdowns by severity and scan type;
    - an analyst-time-saved figure, clearly marked as an estimate, with its assumptions.
 3. **Open the findings list.** Click **Findings**. Filter by recommendation, severity, CWE, application or scan type. Move with `j`/`k` and open with `Enter`. Click any score number to see how it was calculated.
-4. **Open T35-TIX-007** (search for it). It is **likely valid**: the normal transfer route checks ticket ownership, but a support route reaches the same database write without that check. The **Routes** panel shows the protected route in green and the open route in red, and every `file:line` can be clicked to show the code.
+4. **Open T35-TIX-007** (search for it). It is **true positive**: the normal transfer route checks ticket ownership, but a support route reaches the same database write without that check. The **Routes** panel shows the protected route in green and the open route in red, and every `file:line` can be clicked to show the code.
 5. **Explain the scores.** Click **Explain this** next to a score, or scroll to **Score receipts**. Each point comes from a listed factor, and dashed lines mark the thresholds.
 6. **Try a fix.** Click **Suggest a fix**, then **Re-analyse with this change**. ProofPath copies the ownership check into the open route, but that class has no `ownershipPolicy` field. It will not assume the check works, so the result moves to **needs review** rather than green. This runs in memory only.
 7. **Decide.** Type your name, press `a` / `o` / `n` (accept / override / needs further review), add a note, then click **Record decision**.
