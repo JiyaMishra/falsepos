@@ -160,3 +160,59 @@ h1,h2{color:#1a1a1a}
 .pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 4px;color:var(--muted)}
 .pager button{padding:4px 10px} .pager .pg-n.on{background:var(--accent);color:#fff;border-color:var(--accent)} .pager button:disabled{opacity:.45;cursor:default}
 [hidden]{display:none !important}
+
+/* ================= modern theme (overrides): clean white header, soft cards, calm spacing ================= */
+:root{--radius:16px;--bg:#f5f6f8;--line:#e6e8ec;--ink:#14171c;--muted:#667085;--accent:#c8102e;--gold-bg:#fff8e1;
+ --shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.05);--shadow-hover:0 2px 4px rgba(16,24,40,.06),0 10px 28px rgba(16,24,40,.10)}
+body{font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+:focus-visible{outline:3px solid rgba(200,16,46,.35);outline-offset:2px;border-radius:8px}
+h1{font-size:28px;letter-spacing:-.02em;font-weight:700;margin:0 0 6px} h2{font-size:17px;font-weight:650;letter-spacing:-.01em} h3{font-size:14px;font-weight:650}
+.sub{font-size:15px;color:var(--muted);margin:0 0 22px;max-width:70ch}
+main{max-width:1180px;padding:28px 24px 60px}
+/* header */
+.top{background:rgba(255,255,255,.86);-webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid var(--line);padding:12px 24px;gap:22px;box-shadow:none}
+.brand{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:19px;font-weight:750;letter-spacing:-.02em}
+.logo{color:var(--accent);font-size:20px}
+nav a{padding:7px 13px;border-radius:999px;color:#475467;font-weight:550;font-size:14px;transition:background .15s,color .15s}
+nav a:hover{background:#f2f4f7;color:var(--ink)} nav a.on{background:#fdecee;color:var(--accent);font-weight:650}
+.actions{gap:8px}
+/* buttons */
+button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;font-weight:550;font-size:14px;box-shadow:0 1px 1px rgba(16,24,40,.04);transition:background .15s,border-color .15s,box-shadow .15s,transform .05s}
+button:hover{background:#f9fafb;border-color:#d0d5dd} button:active{transform:translateY(1px)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 1px 2px rgba(200,16,46,.3)} button.primary:hover{background:#a80d26;border-color:#a80d26}
+button.ghost{background:transparent;border-color:transparent;box-shadow:none;color:#475467} button.ghost:hover{background:#f2f4f7}
+.top .actions #btn-demo{background:var(--gold);border-color:#f0b800;color:#3b2f00;box-shadow:none} .top .actions #btn-demo:hover{background:#ffd75e}
+input,select,textarea{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(200,16,46,.12)}
+/* cards */
+.card{border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.card.click{transition:box-shadow .2s,transform .2s,border-color .2s} .card.click:hover{border-color:#d0d5dd;box-shadow:var(--shadow-hover);transform:translateY(-2px)}
+.grid{gap:18px}
+.vcard{border-left:1px solid var(--line);border-top:4px solid var(--c)} .vcard .big{font-size:38px;letter-spacing:-.03em}
+.badge{padding:3px 11px;font-size:12.5px;font-weight:650;letter-spacing:.01em}
+.pill{padding:2px 9px;background:#f2f4f7;font-weight:550}
+.verdict-box{border:1px solid color-mix(in srgb,var(--c) 35%,#fff);border-top:5px solid var(--c);background:color-mix(in srgb,var(--c) 4%,#fff)}
+/* tables */
+.card:has(> table.t),.card:has(> .pager){overflow:hidden}
+table.t{border-collapse:separate;border-spacing:0} .t th{background:#f9fafb;font-size:11.5px;font-weight:650;letter-spacing:.05em;color:#667085;border-bottom:1px solid var(--line);padding:11px 14px} .t td{padding:13px 14px;border-bottom:1px solid #f0f2f5}
+.t tr.row{transition:background .12s} .t tr.row:hover{background:#fafbff} .t tr.row.sel{background:#fff5f6;outline:none;box-shadow:inset 3px 0 0 var(--accent)}
+.t tr:last-child td{border-bottom:none}
+.pager{padding:14px 16px;border-top:1px solid #f0f2f5} .pager button{padding:5px 11px} .pager .pg-n.on{background:var(--accent)}
+/* progress bar, hint, banners: calmer */
+#hint{display:none !important}
+#journey{background:transparent;border:none;padding:6px 0 0}
+#banner{border-radius:12px;margin:12px 24px 0;border:1px solid #f4c4c1}
+#toast div{border-radius:12px;box-shadow:var(--shadow-hover)}
+#pop,#modal .box{border-radius:16px;box-shadow:0 20px 50px rgba(16,24,40,.18);border:1px solid var(--line)}
+.tour-box{border-radius:16px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(16,24,40,.22)}
+details summary{font-weight:550}
+.changes,.lookalikes{border-radius:12px;background:#fafbfc}
+@media (max-width:900px){.top{padding:10px 14px}.actions{margin-left:0}main{padding:18px 14px 48px}}
+.top button{border-color:var(--line);color:var(--ink);background:#fff} .top button:hover{background:#f9fafb;border-color:#d0d5dd}
+.top button.ghost{background:transparent;border-color:transparent;color:#475467} .top button.ghost:hover{background:#f2f4f7}
+.top button.primary,.top .actions #btn-demo{background:var(--gold);border-color:#f0b800;color:#3b2f00} .top button.primary:hover,.top .actions #btn-demo:hover{background:#ffd75e}
+.pill.sev-CRITICAL,.sev-CRITICAL{background:#3b0d0c;color:#fff} .pill.sev-HIGH,.sev-HIGH{background:#fde7e5;color:var(--red)} .pill.sev-MEDIUM,.sev-MEDIUM{background:#fff3d1;color:var(--amber)} .pill.sev-LOW,.sev-LOW{background:#f2f4f7;color:var(--muted)}
+/* less clutter */
+#pp-guide{display:none !important}
+#wb td:first-child{max-width:420px} #wb td:first-child .small,#wb td:first-child .muted{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#wb th,#wb td{padding-left:12px;padding-right:12px}

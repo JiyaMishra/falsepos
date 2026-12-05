@@ -928,6 +928,6 @@ function tour(step = 0) {
     $("#t-next").focus();
   }, s.go ? 500 : 0);
 }
-$("#btn-tour").onclick = () => startTour("tour");
+if ($("#btn-tour")) $("#btn-tour").onclick = () => startTour("tour");
 $("#btn-demotour").onclick = () => startTour("demo");
 window.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem("pp-toured")) startTour("tour"); });
