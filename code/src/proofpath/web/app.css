@@ -230,3 +230,35 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;hei
 #tour-filters #wb-clear{justify-self:start;height:40px;color:var(--accent);font-weight:600}
 .review input,.review select,.review textarea{border-radius:12px;padding:9px 12px}
 .review select{padding-right:36px}
+
+/* ===== palette and fonts taken from the Wells Fargo site: red #C53532, gold #F7CF5D, warm greys, near-black text, purple links ===== */
+:root{--wf-red:#C53532;--accent:#C53532;--gold:#F7CF5D;--gold-bg:#FDF3D3;--bg:#F3F0EE;--panel:#F9F7F6;--ink:#141414;--muted:#6E6764;--line:#E4DFDC;--link:#433588;--magenta:#A23785;
+ --shadow:0 1px 2px rgba(20,20,20,.05),0 6px 18px rgba(20,20,20,.07);--shadow-hover:0 2px 4px rgba(20,20,20,.07),0 12px 28px rgba(20,20,20,.12)}
+body{font-family:"Avenir Next","Avenir","Nunito Sans","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button,select,input,textarea{font-family:inherit}
+h1{font-weight:500;letter-spacing:-.01em} h2,h3{font-weight:600}
+a{color:var(--link)}
+/* header: red bar with the gold stripe, white text */
+.top{background:var(--accent);-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:4px solid var(--gold)}
+.brand,.brand:visited{color:#fff} .logo{color:var(--gold)}
+nav a{color:#fff;font-weight:600} nav a:hover{background:rgba(255,255,255,.16);color:#fff} nav a.on{background:#fff;color:var(--accent)}
+.top button,.top button.ghost{background:transparent;border:1px solid rgba(255,255,255,.75);color:#fff;box-shadow:none} .top button:hover,.top button.ghost:hover{background:rgba(255,255,255,.16);border-color:#fff}
+.top button.primary,.top .actions #btn-demo{background:#fff;border-color:#fff;color:var(--ink)} .top button.primary:hover,.top .actions #btn-demo:hover{background:#f3f0ee}
+/* pill buttons like the site */
+button{border-radius:999px;padding:8px 18px} button.primary{background:var(--accent);border-color:var(--accent)} button.primary:hover{background:#a82b28;border-color:#a82b28}
+button.ghost{color:var(--ink)} button:not(.primary):not(.ghost){border-color:#3A3331;color:var(--ink)} button:not(.primary):not(.ghost):hover{background:#fff;box-shadow:0 0 0 2px rgba(20,20,20,.08)}
+.pager button,.t button,.scorebar button,.wf button{padding:5px 12px}
+.pager .pg-n.on{background:var(--ink);border-color:var(--ink);color:#fff}
+select,input,textarea{border-color:#cfc9c6}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(20,20,20,.12)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+/* surfaces */
+.t th{background:var(--panel)} .t tr.row:hover{background:var(--panel)} .t tr.row.sel{background:#fbefee;box-shadow:inset 3px 0 0 var(--accent)}
+.changes,.lookalikes{background:var(--panel)}
+nav a.on{font-weight:700}
+.sub{color:var(--muted)}
+.pill{background:#ebe7e4;color:#4b4543}
+details summary{color:var(--link)}
+.big{font-weight:600}
+.top button:not(.primary):not(.ghost){background:transparent;border-color:rgba(255,255,255,.75);color:#fff} .top button:not(.primary):not(.ghost):hover{background:rgba(255,255,255,.16);border-color:#fff;box-shadow:none}
+.top .actions #btn-demo{background:#fff !important;border-color:#fff !important;color:var(--ink) !important}
