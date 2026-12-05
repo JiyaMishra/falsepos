@@ -63,6 +63,20 @@ APP_HOST=127.0.0.1 PYTHONPATH=code/src .venv/bin/python -m proofpath
 
 Open `http://127.0.0.1:8080`. See [.env.example](.env.example) for application settings, including an optional path for the audit log.
 
+### Optional local sign-in
+
+Create one account in a SQLite database outside the repository. The setup command prints the generated password once. The database holds a salted password hash.
+
+```powershell
+$env:PYTHONPATH = 'code/src'
+$env:PROOFPATH_AUTH_DB = Join-Path $env:LOCALAPPDATA 'ProofPath/local-login.sqlite3'
+.\.venv\Scripts\python.exe -m proofpath.app.auth $env:PROOFPATH_AUTH_DB
+$env:APP_HOST = '127.0.0.1'
+.\.venv\Scripts\python.exe -m proofpath
+```
+
+The account persists when you restart the app. When running in Docker, mount that database read-only and set `PROOFPATH_AUTH_DB` to its path inside the container.
+
 ## Use ProofPath
 
 ### Demo data
@@ -125,12 +139,14 @@ Versions and transitive dependencies are pinned in [runtime requirements](code/r
 
 The supplied datasets are synthetic. ProofPath reads source snapshots as data and validates archive paths, file sizes, and sensitive file patterns. Analysis runs locally, and Docker Compose binds the web interface to loopback. Each final disposition is a deliberate human action. The audit trail links events by hash, and each analysis includes an input fingerprint.
 
+See the [responsible AI and operational safety note](docs/RESPONSIBLE_AI.md) for details on human approval, evidence requirements, and source handling.
+
 ## Known limitations
 
 - Route tracing targets Java and common Spring patterns. Dynamic dispatch, reflection, unresolved libraries, and missing deployment settings can limit the available evidence.
 - Scores are rule-based point totals. Their meaning comes from the score receipts and the cited evidence.
 - The prototype keeps findings and reviewer state in memory. Export evidence before restarting if you need to keep it. `PROOFPATH_AUDIT_FILE` can preserve audit events.
-- Reviewer names are entered by the user. The local prototype has no account system.
+- Reviewer names are entered by the user. Optional local sign-in supports one shared account.
 
 ## Team
 

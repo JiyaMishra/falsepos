@@ -104,6 +104,7 @@ async function api(path, opts = {}) {
   if (opts.body && typeof opts.body !== "string") init.body = JSON.stringify(opts.body);
   let res;
   try { res = await fetch(path, init); } catch { throw requestError(path, 0); }
+  if (res.status === 401) window.location.replace("/login");
   const type = res.headers.get("content-type") || "";
   let data;
   try { if (type.includes("json")) data = await res.json(); } catch { /* Use the request status when the body is unreadable. */ }
@@ -333,6 +334,16 @@ VIEWS.dashboard = async main => {
 /* ---------------------------------------------------------------- start */
 $("#btn-demo").onclick = loadDemo;
 $("#btn-upload").onclick = openUpload;
+const logout = $("#btn-logout");
+api("/api/auth/session").then(session => { logout.hidden = !session.enabled; }).catch(() => {});
+logout.onclick = async () => {
+  try {
+    await api("/api/logout", {method: "POST"});
+    window.location.replace("/login");
+  } catch (error) {
+    showError(error.message, () => logout.click());
+  }
+};
 window.addEventListener("DOMContentLoaded", route);  // after every view below is registered
 
 /* ---------------------------------------------------------------- 8.2 upload (F1) */

@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from proofpath import __version__
 from proofpath.app.api import router
+from proofpath.app.auth import install_local_auth
 from proofpath.core.settings import load_settings
 
 app = FastAPI(
@@ -40,6 +41,7 @@ def health() -> dict[str, str]:
 
 
 WEB = Path(__file__).parent / "web"
+install_local_auth(app, WEB)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 

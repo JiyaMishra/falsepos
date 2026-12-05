@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in to ProofPath</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="signin-page">
+  <main class="signin-main">
+    <section class="card signin-card" aria-labelledby="signin-title">
+      <div class="signin-brand" aria-label="ProofPath"><span class="logo" aria-hidden="true">◆</span> ProofPath</div>
+      <h1 id="signin-title">Sign in</h1>
+      <form id="signin-form" action="/api/login" method="post">
+        <label for="signin-user">Username</label>
+        <input id="signin-user" name="username" autocomplete="username" maxlength="80" required>
+        <label for="signin-password">Password</label>
+        <div class="signin-password-row">
+          <input id="signin-password" type="password" name="password" autocomplete="current-password" maxlength="256" required>
+          <button type="button" class="ghost small" id="signin-toggle" aria-controls="signin-password">Show password</button>
+        </div>
+        <p id="signin-message" role="alert" hidden></p>
+        <button class="primary" id="signin-submit" type="submit">Sign in</button>
+      </form>
+    </section>
+  </main>
+  <script src="/static/login.js"></script>
+</body>
+</html>
