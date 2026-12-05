@@ -3,10 +3,10 @@
 from fixtures import needs_official
 from fastapi.testclient import TestClient
 
-from proofpath import api
-from proofpath.audit import AuditLog
+from proofpath.app import api
+from proofpath.app.audit import AuditLog
 from proofpath.main import app
-from proofpath.service import Service
+from proofpath.app.service import Service
 
 
 def service():

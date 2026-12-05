@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 
 import yaml
 
-from proofpath.repos import Snapshot
+from proofpath.analysis.repos import Snapshot
 
 GRADLE_BUILDS = {"build.gradle", "build.gradle.kts"}
 MANIFESTS = {"pom.xml", "gradle.lockfile", "requirements.txt", "package.json"} | GRADLE_BUILDS

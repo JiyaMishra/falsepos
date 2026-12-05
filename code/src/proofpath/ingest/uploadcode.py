@@ -12,8 +12,8 @@ import re
 import zipfile
 from typing import Optional
 
-from proofpath.localcode import ALLOWED_NAMES, ALLOWED_SUFFIXES, MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
-from proofpath.repos import Snapshot
+from proofpath.ingest.localcode import ALLOWED_NAMES, ALLOWED_SUFFIXES, MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
+from proofpath.analysis.repos import Snapshot
 
 MAX_ZIP_BYTES = 30_000_000
 MAX_TOTAL_BYTES = 100_000_000

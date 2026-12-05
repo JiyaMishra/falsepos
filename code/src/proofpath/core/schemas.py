@@ -13,8 +13,8 @@ from typing import Any, Optional
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from proofpath.datapaths import DATA_DIR, REPOS_DIR
-from proofpath.models import AppContext, Finding, FindingSource, RuleFamily, VerdictLabel
+from proofpath.core.datapaths import DATA_DIR, REPOS_DIR
+from proofpath.core.models import AppContext, Finding, FindingSource, RuleFamily, VerdictLabel
 
 PROVENANCE = "team-created synthetic (T35)"
 
@@ -225,7 +225,7 @@ class UnverifiedPenalty(_Strict):
 
     @model_validator(mode="after")
     def _covers_all_checks(self) -> "UnverifiedPenalty":
-        from proofpath.models import Verification
+        from proofpath.core.models import Verification
 
         missing = set(Verification.CHECKS) - set(self.items)
         if missing:

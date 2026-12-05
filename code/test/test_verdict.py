@@ -5,9 +5,9 @@ import pytest
 from fixtures import needs_official
 from fixtures import investigate
 
-from proofpath.context import Workspace, load_all_findings
-from proofpath.models import VerdictLabel
-from proofpath.verdict import analyse
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.core.models import VerdictLabel
+from proofpath.decision.verdict import analyse
 from test_rule_checks import API, AUTHZ
 
 WS = Workspace()

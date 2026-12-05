@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parent
+PACKAGE_DIR = Path(__file__).resolve().parents[1]  # code/src/proofpath
 DATA_DIR = PACKAGE_DIR.parent / "data"  # code/src/data (team-created synthetic)
 REPOS_DIR = DATA_DIR / "repos"
 

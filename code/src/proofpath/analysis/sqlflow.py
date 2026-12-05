@@ -7,12 +7,12 @@ from dataclasses import dataclass, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
-from proofpath.authorization import statement_reaches_step
-from proofpath.callgraph import CodeIndex, mkey
-from proofpath.javaindex import Call, MethodDecl, _split_top, strip_code
+from proofpath.analysis.authorization import statement_reaches_step
+from proofpath.analysis.callgraph import CodeIndex, mkey
+from proofpath.analysis.javaindex import Call, MethodDecl, _split_top, strip_code
 
 if TYPE_CHECKING:
-    from proofpath.context import Investigation
+    from proofpath.analysis.context import Investigation
 
 
 _IDENTIFIER = r"[A-Za-z_$][\w$]*"

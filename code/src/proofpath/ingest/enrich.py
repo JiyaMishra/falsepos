@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, Protocol
 
-from proofpath.models import AppContext, Finding, RepositoryMapping, Verification
-from proofpath.schemas import InventoryFile
+from proofpath.core.models import AppContext, Finding, RepositoryMapping, Verification
+from proofpath.core.schemas import InventoryFile
 
 
 class SnapshotView(Protocol):

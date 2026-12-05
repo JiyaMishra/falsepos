@@ -9,8 +9,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from proofpath import __version__
-from proofpath.api import router
-from proofpath.config import load_settings
+from proofpath.app.api import router
+from proofpath.core.settings import load_settings
 
 app = FastAPI(
     title="ProofPath",

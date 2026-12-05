@@ -8,11 +8,11 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from proofpath.export import package, to_html, to_json, to_markdown
+from proofpath.app.export import package, to_html, to_json, to_markdown
 from pydantic import BaseModel
 
-from proofpath.repos import UnsafePathError
-from proofpath.service import Service
+from proofpath.analysis.repos import UnsafePathError
+from proofpath.app.service import Service
 
 router = APIRouter(prefix="/api")
 SERVICE = Service()
@@ -68,7 +68,7 @@ class LocalFolderRequest(BaseModel):
 
 @router.get("/local")
 def local_status():
-    from proofpath.localcode import LocalFolderSnapshot, local_mode_enabled
+    from proofpath.ingest.localcode import LocalFolderSnapshot, local_mode_enabled
     folders = [s.summary() for s in (svc().ws.registry.get(i) for i in svc().ws.registry.ids())
                if isinstance(s, LocalFolderSnapshot)]
     waiting = sorted({f.snapshot_id for f in svc().findings.values() if f.snapshot_id and svc().ws.registry.get(f.snapshot_id) is None})
@@ -77,7 +77,7 @@ def local_status():
 
 @router.post("/local/add")
 def local_add(req: LocalFolderRequest):
-    from proofpath.localcode import LocalFolderSnapshot, local_mode_enabled, validate_local_root
+    from proofpath.ingest.localcode import LocalFolderSnapshot, local_mode_enabled, validate_local_root
     if not local_mode_enabled():
         raise HTTPException(403, "Local folders are only available when ProofPath runs on your own computer (desktop app or PROOFPATH_LOCAL=1).")
     name = (req.name or "").strip() or None
@@ -106,7 +106,7 @@ def upload_code(req: CodeUpload):
     """Add the source of one repository from a zip. Held in memory; never written or run. Re-scan is only offered, never started."""
     import base64
     import binascii
-    from proofpath.uploadcode import MAX_ZIP_BYTES, BadArchiveError, ZipUploadSnapshot
+    from proofpath.ingest.uploadcode import MAX_ZIP_BYTES, BadArchiveError, ZipUploadSnapshot
     name = req.name.strip()
     if len(req.content_base64) > MAX_ZIP_BYTES * 4 // 3 + 16:
         raise HTTPException(413, f"The zip is too large (limit {MAX_ZIP_BYTES // 1_000_000} MB).")

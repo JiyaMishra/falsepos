@@ -10,8 +10,8 @@ from typing import Optional
 
 import yaml
 
-from proofpath.datapaths import DATA_DIR, official_zip
-from proofpath.models import RuleResult, VerdictLabel
+from proofpath.core.datapaths import DATA_DIR, official_zip
+from proofpath.core.models import RuleResult, VerdictLabel
 
 
 @dataclass(frozen=True)

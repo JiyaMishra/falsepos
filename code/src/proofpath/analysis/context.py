@@ -6,16 +6,16 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Optional
 
-from proofpath.artifacts import Artifacts, scan_artifacts
-from proofpath.callgraph import CodeIndex, build_index
-from proofpath.datapaths import DATA_DIR
-from proofpath.enrich import Enriched, enrich
-from proofpath.ingest import LoadResult, load_file, load_official_zip
-from proofpath.javaindex import MethodDecl
-from proofpath.models import CodeLocation, Finding
-from proofpath.paths import PathAnalysis, analyse_paths
-from proofpath.repos import Location, RepoRegistry, Snapshot, locate
-from proofpath.schemas import InventoryFile, RuleCatalogue, load_inventory, load_rule_catalogue
+from proofpath.analysis.artifacts import Artifacts, scan_artifacts
+from proofpath.analysis.callgraph import CodeIndex, build_index
+from proofpath.core.datapaths import DATA_DIR
+from proofpath.ingest.enrich import Enriched, enrich
+from proofpath.ingest.findings import LoadResult, load_file, load_official_zip
+from proofpath.analysis.javaindex import MethodDecl
+from proofpath.core.models import CodeLocation, Finding
+from proofpath.analysis.paths import PathAnalysis, analyse_paths
+from proofpath.analysis.repos import Location, RepoRegistry, Snapshot, locate
+from proofpath.core.schemas import InventoryFile, RuleCatalogue, load_inventory, load_rule_catalogue
 
 
 @dataclass
@@ -58,7 +58,7 @@ class Investigation:
 
     @cached_property
     def sql_queries(self):
-        from proofpath.sqlflow import trace_queries
+        from proofpath.analysis.sqlflow import trace_queries
         return trace_queries(self)
 
     @property
@@ -123,7 +123,7 @@ class Workspace:
 
 def load_all_findings() -> LoadResult:
     """Official 20 (from the organisers' zip) + team-made dump."""
-    from proofpath.datapaths import official_zip
+    from proofpath.core.datapaths import official_zip
 
     result = LoadResult()
     for part in (load_official_zip(official_zip()), load_file(DATA_DIR / "findings_dump.json")):

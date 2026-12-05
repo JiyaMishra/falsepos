@@ -3,9 +3,9 @@
 from fixtures import needs_official
 import pytest
 
-from proofpath.artifacts import (classify, compare_version, is_test_path, parse_package_json, parse_requirements,
+from proofpath.analysis.artifacts import (classify, compare_version, is_test_path, parse_package_json, parse_requirements,
                                  scan_artifacts, version_tuple)
-from proofpath.repos import RepoRegistry
+from proofpath.analysis.repos import RepoRegistry
 
 REG = RepoRegistry()
 FLEET, TIX, LAB = (scan_artifacts(REG.get(s)) for s in ("fleet-maintenance", "event-ticketing", "lab-scheduler"))

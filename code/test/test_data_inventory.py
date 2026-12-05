@@ -1,7 +1,7 @@
 """Plan task 2.1: application inventory."""
 
 from fixtures import needs_official
-from proofpath.schemas import PROVENANCE, load_inventory, load_snapshot, sample_repo_dirs
+from proofpath.core.schemas import PROVENANCE, load_inventory, load_snapshot, sample_repo_dirs
 
 
 def test_inventory_loads_and_is_marked():

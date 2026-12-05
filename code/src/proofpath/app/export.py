@@ -7,7 +7,7 @@ import json
 from datetime import datetime, timezone
 
 from proofpath import __version__
-from proofpath.models import VerdictLabel
+from proofpath.core.models import VerdictLabel
 
 
 

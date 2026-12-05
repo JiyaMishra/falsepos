@@ -16,8 +16,8 @@ from typing import Any, Optional
 
 from pydantic import ValidationError
 
-from proofpath.models import Finding, FindingSource
-from proofpath.schemas import CANONICAL_FIELDS, canonical_row_to_finding
+from proofpath.core.models import Finding, FindingSource
+from proofpath.core.schemas import CANONICAL_FIELDS, canonical_row_to_finding
 
 # Organisers' field -> canonical field. None = kept out of the Finding on purpose (with the reason).
 OFFICIAL_FIELD_MAP: dict[str, str | None] = {

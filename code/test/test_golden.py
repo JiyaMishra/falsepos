@@ -5,9 +5,9 @@ import hashlib
 
 import pytest
 
-from proofpath.context import Workspace, load_all_findings
-from proofpath.models import VerdictLabel as V
-from proofpath.verdict import analyse
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.core.models import VerdictLabel as V
+from proofpath.decision.verdict import analyse
 
 GOLDEN = {  # finding: (label, FP confidence, evidence quality)
     "CASE-006": (V.LIKELY_VALID, 13.75, 95.0),

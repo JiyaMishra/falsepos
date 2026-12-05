@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from proofpath.datapaths import DATA_DIR, official_zip
-from proofpath.ingest import load_file, load_official_zip, load_text
-from proofpath.models import FindingSource
+from proofpath.core.datapaths import DATA_DIR, official_zip
+from proofpath.ingest.findings import load_file, load_official_zip, load_text
+from proofpath.core.models import FindingSource
 
 
 @needs_official

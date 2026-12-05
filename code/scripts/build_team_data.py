@@ -25,7 +25,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from proofpath.datapaths import DATA_DIR as DATA, REPOS_DIR as REPOS, official_zip  # noqa: E402
+from proofpath.core.datapaths import DATA_DIR as DATA, REPOS_DIR as REPOS, official_zip  # noqa: E402
 
 PROVENANCE = "team-created synthetic (T35)"
 
@@ -650,7 +650,7 @@ def build_inventory() -> dict:
     apps = []
     zip_path = official_zip()
     if zip_path is None:
-        sys.exit("official data zip not found (see proofpath.datapaths.official_zip)")
+        sys.exit("official data zip not found (see proofpath.core.datapaths.official_zip)")
     with zipfile.ZipFile(zip_path) as z:
         cases = sorted(n for n in z.namelist() if "/02_current_vulnerabilities/CASE-" in n)
         for name in cases:

@@ -10,15 +10,15 @@ from __future__ import annotations
 import re
 from typing import Iterable, Optional
 
-from proofpath.artifacts import compare_version, is_test_path, matching_dependencies, parse_affected
-from proofpath.context import Investigation
-from proofpath.callgraph import mkey
-from proofpath.guards import _ENCODER_NAME, relevant_kinds, route_guards
-from proofpath.javaindex import MethodDecl
-from proofpath.log_output import redacted_output
-from proofpath.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
-from proofpath.rules import Builder, check
-from proofpath.sqlflow import Origin
+from proofpath.analysis.artifacts import compare_version, is_test_path, matching_dependencies, parse_affected
+from proofpath.analysis.context import Investigation
+from proofpath.analysis.callgraph import mkey
+from proofpath.analysis.guards import _ENCODER_NAME, relevant_kinds, route_guards
+from proofpath.analysis.javaindex import MethodDecl
+from proofpath.analysis.log_output import redacted_output
+from proofpath.core.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
+from proofpath.rules.engine import Builder, check
+from proofpath.analysis.sqlflow import Origin
 
 SENSITIVE = re.compile(r"password|passwd|pwd|secret|token|apikey|api_key|ssn|card_?number|\bpan\b|iban|cvv|"
                        r"\bpin\b|credential|private_?key|(?:^|_|[a-z])key\b|signing", re.I)

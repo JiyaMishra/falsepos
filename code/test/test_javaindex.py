@@ -3,9 +3,9 @@
 from fixtures import needs_official
 import pytest
 
-import proofpath.javaindex as J
-from proofpath.javaindex import Annotation, index_source, strip_code
-from proofpath.repos import RepoRegistry
+import proofpath.analysis.javaindex as J
+from proofpath.analysis.javaindex import Annotation, index_source, strip_code
+from proofpath.analysis.repos import RepoRegistry
 
 REG = RepoRegistry()
 

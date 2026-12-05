@@ -78,15 +78,15 @@ def main() -> None:
     if a.zip:
         os.environ["PROOFPATH_OFFICIAL_ZIP"] = str(a.zip.resolve())  # must be set before the engine loads
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-    from proofpath.context import Workspace, load_all_findings
-    from proofpath.verdict import analyse
+    from proofpath.analysis.context import Workspace, load_all_findings
+    from proofpath.decision.verdict import analyse
 
     if a.zip:
         ws, loaded = Workspace(), load_all_findings().findings
     else:
-        from proofpath.ingest import load_file
-        from proofpath.repos import RepoRegistry
-        from proofpath.schemas import load_inventory
+        from proofpath.ingest.findings import load_file
+        from proofpath.analysis.repos import RepoRegistry
+        from proofpath.core.schemas import load_inventory
         ws = Workspace(registry=RepoRegistry(samples_root=a.dir / "snapshots", load_official=False),
                        inventory=load_inventory(a.dir / "inventory.json"))
         loaded = load_file(a.dir / "findings.json").findings

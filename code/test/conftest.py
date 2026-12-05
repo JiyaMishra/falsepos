@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from proofpath.datapaths import DATA_DIR, OFFICIAL_MISSING, official_zip
+from proofpath.core.datapaths import DATA_DIR, OFFICIAL_MISSING, official_zip
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 

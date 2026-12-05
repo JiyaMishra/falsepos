@@ -2,9 +2,9 @@
 
 from fixtures import investigate
 
-from proofpath.schemas import load_fp_config, load_ref_config
-from proofpath.seal import seal, seal_parts
-from proofpath.verdict import analyse
+from proofpath.core.schemas import load_fp_config, load_ref_config
+from proofpath.decision.seal import seal, seal_parts
+from proofpath.decision.verdict import analyse
 from test_rule_checks import API, AUTHZ
 
 FILES = {**AUTHZ, "Api.java": API.format(m1="safe", m2="safe")}

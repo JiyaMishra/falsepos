@@ -1,9 +1,9 @@
 """Plan task 4.3: call graph and entry points."""
 
 from fixtures import needs_official
-from proofpath.callgraph import build_index, mkey
-from proofpath.models import EntryPointKind
-from proofpath.repos import RepoRegistry
+from proofpath.analysis.callgraph import build_index, mkey
+from proofpath.core.models import EntryPointKind
+from proofpath.analysis.repos import RepoRegistry
 
 REG = RepoRegistry()
 CASE6 = build_index(REG.get("CASE-006")) if REG.get("CASE-006") else None  # official data (optional)
@@ -55,7 +55,7 @@ def test_missing_classes_become_gaps_not_guesses():
 
 
 def test_interface_without_implementation_is_a_gap():
-    from proofpath.repos import Snapshot
+    from proofpath.analysis.repos import Snapshot
 
     class Mem(Snapshot):
         snapshot_id = "mem"
@@ -77,7 +77,7 @@ def test_interface_without_implementation_is_a_gap():
 
 
 def test_no_false_gaps_for_lambdas_patterns_resources_nested_qualified_or_builtins():
-    from proofpath.repos import Snapshot
+    from proofpath.analysis.repos import Snapshot
 
     class Mem(Snapshot):
         snapshot_id = "mem"

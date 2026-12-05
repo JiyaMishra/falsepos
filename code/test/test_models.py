@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from proofpath.models import (
+from proofpath.core.models import (
     GENESIS_HASH,
     AppContext,
     AuditEvent,

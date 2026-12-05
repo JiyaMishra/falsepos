@@ -3,11 +3,11 @@
 from fixtures import needs_official
 from fixtures import investigate
 
-from proofpath.context import Workspace, load_all_findings
-from proofpath.history import compare_history
-from proofpath.rules import run_rules
-from proofpath.schemas import load_fp_config
-from proofpath.scoring import fp_confidence, signals_from
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.decision.history import compare_history
+from proofpath.rules.engine import run_rules
+from proofpath.core.schemas import load_fp_config
+from proofpath.decision.scoring import fp_confidence, signals_from
 from test_rule_checks import API, AUTHZ
 
 CFG = load_fp_config()
@@ -62,8 +62,8 @@ def test_fp_missing_code_on_route_penalised():
     assert factors(fp_confidence(sig_for(inv, ws), CFG))["unresolved_on_path"].contribution < 0
 
 
-from proofpath.schemas import load_ref_config  # noqa: E402
-from proofpath.scoring import ref_score  # noqa: E402
+from proofpath.core.schemas import load_ref_config  # noqa: E402
+from proofpath.decision.scoring import ref_score  # noqa: E402
 
 REF = load_ref_config()
 
@@ -93,7 +93,7 @@ def test_unresolvable_citation_is_penalised():
 
 
 def test_unverified_details_lower_fp_confidence():
-    from proofpath.models import Verification
+    from proofpath.core.models import Verification
     s = fixture_sig("safe")
     s.verification = Verification(commit=True, branch=True, deployment_profile=True, inventory_record=True,
                                    scanner_location=True)

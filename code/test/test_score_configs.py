@@ -6,9 +6,9 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from proofpath.datapaths import DATA_DIR
-from proofpath.models import Verification
-from proofpath.schemas import FpConfig, RefConfig, load_fp_config, load_ref_config
+from proofpath.core.datapaths import DATA_DIR
+from proofpath.core.models import Verification
+from proofpath.core.schemas import FpConfig, RefConfig, load_fp_config, load_ref_config
 
 FP_RAW = yaml.safe_load((DATA_DIR / "fp_config.yaml").read_text())
 REF_RAW = yaml.safe_load((DATA_DIR / "ref_config.yaml").read_text())

@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from proofpath.callgraph import CodeIndex, Edge, mkey
-from proofpath.javaindex import Call, MethodDecl, Param, strip_code
-from proofpath.models import GuardStatus
+from proofpath.analysis.callgraph import CodeIndex, Edge, mkey
+from proofpath.analysis.javaindex import Call, MethodDecl, Param, strip_code
+from proofpath.core.models import GuardStatus
 
 
 _IDENTIFIER = r"[A-Za-z_$][\w$]*"

@@ -3,11 +3,11 @@
 from fixtures import needs_official
 import pytest
 
-from proofpath.datapaths import DATA_DIR, REPOS_DIR, official_zip
-from proofpath.enrich import enrich
-from proofpath.ingest import load_file, load_official_zip
-from proofpath.repos import RepoRegistry, UnsafePathError, locate, safe_relpath
-from proofpath.schemas import load_inventory
+from proofpath.core.datapaths import DATA_DIR, REPOS_DIR, official_zip
+from proofpath.ingest.enrich import enrich
+from proofpath.ingest.findings import load_file, load_official_zip
+from proofpath.analysis.repos import RepoRegistry, UnsafePathError, locate, safe_relpath
+from proofpath.core.schemas import load_inventory
 
 REG = RepoRegistry()
 TEAM = {f.finding_id: f for f in load_file(DATA_DIR / "findings_dump.json").findings}

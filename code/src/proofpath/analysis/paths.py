@@ -12,11 +12,11 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
-from proofpath.callgraph import CodeIndex, EntryPoint, mkey
-from proofpath.authorization import path_resource_scopes
-from proofpath.guards import AUTHZ_CWES, _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
-from proofpath.javaindex import MethodDecl
-from proofpath.models import CodeLocation, GuardStatus, PathStatus, PathStep, PathTrace
+from proofpath.analysis.callgraph import CodeIndex, EntryPoint, mkey
+from proofpath.analysis.authorization import path_resource_scopes
+from proofpath.analysis.guards import AUTHZ_CWES, _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
+from proofpath.analysis.javaindex import MethodDecl
+from proofpath.core.models import CodeLocation, GuardStatus, PathStatus, PathStep, PathTrace
 
 MAX_DEPTH = 12
 MAX_PATHS = 64

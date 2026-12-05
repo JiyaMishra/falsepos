@@ -13,8 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-from proofpath.datapaths import REPOS_DIR, official_zip
-from proofpath.models import Finding
+from proofpath.core.datapaths import REPOS_DIR, official_zip
+from proofpath.core.models import Finding
 
 _URL = re.compile(r"^[a-z][a-z0-9+.-]*://|^git@|^[\w.-]+@[\w.-]+:", re.I)
 

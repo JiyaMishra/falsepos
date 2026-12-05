@@ -10,10 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from proofpath.history import HistoryMatch
-from proofpath.models import (Evidence, GuardStatus, PathStatus, PathTrace, RuleFamily, RuleResult, ScoreBreakdown, ScoreFactor,
+from proofpath.decision.history import HistoryMatch
+from proofpath.core.models import (Evidence, GuardStatus, PathStatus, PathTrace, RuleFamily, RuleResult, ScoreBreakdown, ScoreFactor,
                               Verification, VerdictLabel)
-from proofpath.schemas import FpConfig, RefConfig
+from proofpath.core.schemas import FpConfig, RefConfig
 
 # Weaknesses decided by rule evidence (config, manifest, literal, logged object), not by route guards.
 PATHLESS_CWES = {"798", "259", "321", "1395", "1104", "937", "209", "215", "489", "200", "532", "312", "434"}

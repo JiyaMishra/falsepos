@@ -2,8 +2,8 @@
 
 import re
 
-from proofpath.callgraph import CodeIndex, mkey
-from proofpath.javaindex import MethodDecl, javalang
+from proofpath.analysis.callgraph import CodeIndex, mkey
+from proofpath.analysis.javaindex import MethodDecl, javalang
 
 
 tree = javalang.tree if javalang else None

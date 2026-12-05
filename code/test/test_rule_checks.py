@@ -3,7 +3,7 @@
 import pytest
 from fixtures import investigate, rule
 
-from proofpath.models import Stance
+from proofpath.core.models import Stance
 
 API = """package a;
 @RestController class Api {{
@@ -243,8 +243,8 @@ def test_masked_logging():
     'return "redacted card=" + redact(cardNumber);',
 ])
 def test_incomplete_object_redaction_requires_manual_review(display):
-    from proofpath.models import VerdictLabel
-    from proofpath.verdict import analyse
+    from proofpath.core.models import VerdictLabel
+    from proofpath.decision.verdict import analyse
 
     account = """package a;
 class Account {

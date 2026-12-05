@@ -11,7 +11,7 @@ import hashlib
 import json
 
 from proofpath import __version__
-from proofpath.datapaths import DATA_DIR
+from proofpath.core.datapaths import DATA_DIR
 
 
 def _h(data: str | bytes) -> str:

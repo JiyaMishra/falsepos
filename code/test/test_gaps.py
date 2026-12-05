@@ -1,8 +1,8 @@
 """Plan task 4.5: every unresolved symbol and missing import is an explicit gap."""
 
 from fixtures import needs_official
-from proofpath.callgraph import build_index, gap_summary
-from proofpath.repos import RepoRegistry, Snapshot
+from proofpath.analysis.callgraph import build_index, gap_summary
+from proofpath.analysis.repos import RepoRegistry, Snapshot
 
 REG = RepoRegistry()
 

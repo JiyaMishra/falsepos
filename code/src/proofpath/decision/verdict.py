@@ -9,11 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from proofpath.guards import AUTHZ_CWES
-from proofpath.models import (CodeLocation, Verdict, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
+from proofpath.analysis.guards import AUTHZ_CWES
+from proofpath.core.models import (CodeLocation, Verdict, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
                               VerdictLabel)
-from proofpath.schemas import FpThresholds
-from proofpath.scoring import Signals
+from proofpath.core.schemas import FpThresholds
+from proofpath.decision.scoring import Signals
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ def _where(loc) -> str:
 
 
 def _guard_of(p, cwe):
-    from proofpath.guards import path_status_kinds
+    from proofpath.analysis.guards import path_status_kinds
     return next(iter(path_status_kinds(p.guards, cwe) or [g for g in p.guards if g.status.value == "PRESENT"]), None)
 
 
@@ -168,12 +168,12 @@ class Analysis:
 
 def analyse(ws, finding, fp_cfg=None, ref_cfg=None) -> Analysis:
     """Run the whole deterministic pipeline for one finding."""
-    from proofpath.history import compare_history
-    from proofpath.models import Verdict
-    from proofpath.rules import run_rules
-    from proofpath.schemas import load_fp_config, load_ref_config
-    from proofpath.scoring import fp_confidence, ref_score, signals_from
-    from proofpath.seal import seal, seal_parts
+    from proofpath.decision.history import compare_history
+    from proofpath.core.models import Verdict
+    from proofpath.rules.engine import run_rules
+    from proofpath.core.schemas import load_fp_config, load_ref_config
+    from proofpath.decision.scoring import fp_confidence, ref_score, signals_from
+    from proofpath.decision.seal import seal, seal_parts
 
     fp_cfg = fp_cfg or load_fp_config()
     ref_cfg = ref_cfg or load_ref_config()
@@ -225,14 +225,14 @@ class Flip:
 
 
 def _hypothetical_guard(step):
-    from proofpath.models import GuardKind, GuardResult, GuardStatus
+    from proofpath.core.models import GuardKind, GuardResult, GuardStatus
     return GuardResult(name="(hypothetical) access check", kind=GuardKind.AUTHORIZATION, status=GuardStatus.PRESENT,
                        location=step.location, reason="Hypothetical check added for the what-if.")
 
 
 def _rescore(s: Signals, fp_cfg, ref_cfg, **changes) -> tuple[Signals, ScoreBreakdown, ScoreBreakdown, Decision]:
     from dataclasses import replace
-    from proofpath.scoring import fp_confidence, ref_score
+    from proofpath.decision.scoring import fp_confidence, ref_score
     s2 = replace(s, **changes)
     fp, ref = fp_confidence(s2, fp_cfg), ref_score(s2, ref_cfg)
     return s2, fp, ref, classify(s2, fp, ref, fp_cfg.thresholds)
@@ -243,8 +243,8 @@ def _without(rules, keep):
 
 
 def what_would_flip(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdown, fp_cfg, ref_cfg) -> Flip:
-    from proofpath.models import GuardStatus
-    from proofpath.scoring import UNCERTAIN
+    from proofpath.core.models import GuardStatus
+    from proofpath.decision.scoring import UNCERTAIN
 
     def flip(fact, **changes) -> Flip:
         _, fp2, ref2, d2 = _rescore(s, fp_cfg, ref_cfg, **changes)
@@ -345,7 +345,7 @@ def _case_for_valid(s: Signals) -> str:
 
 
 def _case_for_fp(s: Signals, ctx) -> str:
-    from proofpath.models import GuardStatus
+    from proofpath.core.models import GuardStatus
     guarded = [p for p in s.paths if p.status is PathStatus.GUARDED]
     if guarded and s.paths:
         g = _guard_of(guarded[0], s.cwe)

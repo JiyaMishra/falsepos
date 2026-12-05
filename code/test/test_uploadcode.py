@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath.uploadcode import BadArchiveError, ZipUploadSnapshot
+from proofpath.ingest.uploadcode import BadArchiveError, ZipUploadSnapshot
 
 
 def make_zip(files: dict, raw_names=False) -> bytes:
@@ -79,5 +79,5 @@ def test_endpoint_rejects_bad_base64_and_bad_zip(client):
 
 def test_upload_never_starts_analysis():
     import inspect
-    from proofpath import api
+    from proofpath.app import api
     assert "start_analysis" not in inspect.getsource(api.upload_code) and "analyse(" not in inspect.getsource(api.upload_code)

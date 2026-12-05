@@ -7,9 +7,9 @@ from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath import api
+from proofpath.app import api
 from proofpath.main import app
-from proofpath.service import Service
+from proofpath.app.service import Service
 
 IDS = ["CASE-003", "CASE-005", "CASE-013"]
 

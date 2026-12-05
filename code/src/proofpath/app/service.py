@@ -11,14 +11,14 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Optional
 
-from proofpath.audit import AuditLog
-from proofpath.context import Workspace, load_all_findings
-from proofpath.enrich import app_lookup
-from proofpath.ingest import LoadResult, flag_duplicates, load_text
+from proofpath.app.audit import AuditLog
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.ingest.enrich import app_lookup
+from proofpath.ingest.findings import LoadResult, flag_duplicates, load_text
 from datetime import datetime, timezone
 
-from proofpath.models import Finding, Review, ReviewAction, Severity, VerdictLabel
-from proofpath.verdict import Analysis, analyse
+from proofpath.core.models import Finding, Review, ReviewAction, Severity, VerdictLabel
+from proofpath.decision.verdict import Analysis, analyse
 
 # Time-saved estimate (F6). Clearly labelled as an estimate everywhere it is shown.
 ESTIMATE = {
@@ -96,7 +96,7 @@ class Service:
 
     def load_demo(self, actor: str = "analyst") -> dict:
         self.reset()
-        from proofpath.datapaths import has_official_data
+        from proofpath.core.datapaths import has_official_data
         out = self._add(load_all_findings(), "demo data (official 20 + team-created synthetic)" if has_official_data()
                         else "demo data (team-created synthetic only; official data zip not found)")
         self.audit.append(actor, "LOAD_DEMO", payload={"loaded": out["loaded"], "errors": len(out["errors"])})
@@ -151,8 +151,8 @@ class Service:
         for sid in self.ws.registry.ids():
             snap = self.ws.registry.get(sid)
             files = snap.files()
-            from proofpath.localcode import LocalFolderSnapshot
-            from proofpath.uploadcode import ZipUploadSnapshot
+            from proofpath.ingest.localcode import LocalFolderSnapshot
+            from proofpath.ingest.uploadcode import ZipUploadSnapshot
             kind = ("local folder (this computer)" if isinstance(snap, LocalFolderSnapshot)
                     else "uploaded zip" if isinstance(snap, ZipUploadSnapshot)
                     else "official" if sid.startswith("CASE-") else "team-created synthetic")
@@ -301,14 +301,14 @@ class Service:
 
     def whatif(self, fid: str, path: str, content: str, actor: str = "demo") -> dict:
         """Live flip demo: re-analyse with one file edited in memory. Logged; never changes stored results."""
-        from proofpath.whatif import what_if
+        from proofpath.decision.whatif import what_if
         out = what_if(self.ws, self.findings[fid], self.analysis(fid), path, content)
         self.audit.append(actor, "WHAT_IF", fid, {"path": path, "before": out["before"]["label"],
                                                    "after": out["after"]["label"], "saved": False})
         return out
 
     def whatif_suggest(self, fid: str) -> Optional[dict]:
-        from proofpath.whatif import suggest
+        from proofpath.decision.whatif import suggest
         return suggest(self.ws, self.analysis(fid))
 
     def code(self, fid: str, path: str, start: int, end: int, context: int = 3) -> dict:

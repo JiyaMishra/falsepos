@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from proofpath.context import Investigation
-from proofpath.models import CodeLocation, Evidence, EvidenceRole, RuleResult, Stance
-from proofpath.schemas import CatalogueRule, RuleCatalogue
+from proofpath.analysis.context import Investigation
+from proofpath.core.models import CodeLocation, Evidence, EvidenceRole, RuleResult, Stance
+from proofpath.core.schemas import CatalogueRule, RuleCatalogue
 
 Check = Callable[[Investigation, "Builder"], None]
 CHECKS: dict[str, Check] = {}
@@ -101,4 +101,4 @@ def run_rules(inv: Investigation, catalogue: RuleCatalogue) -> list[RuleResult]:
     return out
 
 
-from proofpath import rule_checks  # noqa: E402,F401  (registers the checks)
+from proofpath.rules import checks  # noqa: E402,F401  (registers the checks)

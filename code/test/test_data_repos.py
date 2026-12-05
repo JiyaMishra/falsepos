@@ -1,8 +1,8 @@
 """Plan task 2.3: team-made sample repositories."""
 
 from fixtures import needs_official
-from proofpath.datapaths import REPOS_DIR
-from proofpath.schemas import PROVENANCE, load_snapshot, sample_repo_dirs
+from proofpath.core.datapaths import REPOS_DIR
+from proofpath.core.schemas import PROVENANCE, load_snapshot, sample_repo_dirs
 
 MARKER = "team-created synthetic"
 

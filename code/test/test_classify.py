@@ -2,9 +2,9 @@
 
 import pytest
 
-from proofpath.models import ScoreBreakdown, ScoreFactor, VerdictLabel
-from proofpath.schemas import load_fp_config
-from proofpath.verdict import classify
+from proofpath.core.models import ScoreBreakdown, ScoreFactor, VerdictLabel
+from proofpath.core.schemas import load_fp_config
+from proofpath.decision.verdict import classify
 from test_scoring import fixture_sig
 
 TH = load_fp_config().thresholds

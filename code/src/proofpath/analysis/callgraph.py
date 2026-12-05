@@ -11,9 +11,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
-from proofpath.javaindex import LAMBDA_PARAM, Call, FileIndex, MethodDecl, TypeDecl, _base_type, index_source
-from proofpath.models import EntryPointKind
-from proofpath.repos import Snapshot
+from proofpath.analysis.javaindex import LAMBDA_PARAM, Call, FileIndex, MethodDecl, TypeDecl, _base_type, index_source
+from proofpath.core.models import EntryPointKind
+from proofpath.analysis.repos import Snapshot
 
 FRAMEWORK_PREFIXES = ("java.", "javax.", "jakarta.", "org.springframework.", "org.slf4j.", "org.junit.",
                       "org.mockito.", "org.assertj.", "com.github.tomakehurst.wiremock.", "org.hamcrest.")

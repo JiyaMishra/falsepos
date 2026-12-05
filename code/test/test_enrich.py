@@ -3,10 +3,10 @@
 from fixtures import needs_official
 from dataclasses import dataclass, field
 
-from proofpath.datapaths import DATA_DIR, official_zip
-from proofpath.enrich import enrich
-from proofpath.ingest import load_file, load_official_zip
-from proofpath.schemas import load_inventory
+from proofpath.core.datapaths import DATA_DIR, official_zip
+from proofpath.ingest.enrich import enrich
+from proofpath.ingest.findings import load_file, load_official_zip
+from proofpath.core.schemas import load_inventory
 
 INV = load_inventory()
 TEAM = {f.finding_id: f for f in load_file(DATA_DIR / "findings_dump.json").findings}
@@ -74,7 +74,7 @@ def test_official_incomplete_entry():
 
 
 # ---------------------------------------------------------------- task 3.3
-from proofpath.enrich import app_lookup  # noqa: E402
+from proofpath.ingest.enrich import app_lookup  # noqa: E402
 
 ALL = list(TEAM.values()) + list(OFFICIAL.values())
 

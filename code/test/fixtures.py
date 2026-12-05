@@ -2,7 +2,7 @@
 
 import pytest
 
-from proofpath.repos import Snapshot
+from proofpath.analysis.repos import Snapshot
 
 
 class Mem(Snapshot):
@@ -22,9 +22,9 @@ class Mem(Snapshot):
 def investigate(files: dict[str, str], file: str, start: int, end: int | None = None, cwe: str = "862",
                 profile: str | None = "prod", affected: str | None = None, ctx: dict | None = None):
     """Run the real investigation pipeline on an in-memory snapshot."""
-    from proofpath.context import Workspace
-    from proofpath.models import AppContext, Finding
-    from proofpath.schemas import InventoryFile, load_rule_catalogue
+    from proofpath.analysis.context import Workspace
+    from proofpath.core.models import AppContext, Finding
+    from proofpath.core.schemas import InventoryFile, load_rule_catalogue
 
     snap = Mem(files)
 
@@ -45,7 +45,7 @@ def investigate(files: dict[str, str], file: str, start: int, end: int | None = 
 
 
 def rule(files, file, start, end=None, rule_id="", **kw):
-    from proofpath.rules import Builder, CHECKS
+    from proofpath.rules.engine import Builder, CHECKS
 
     inv, ws = investigate(files, file, start, end, **kw)
     r = next(x for x in ws.catalogue.rules if x.id == rule_id)
@@ -55,6 +55,6 @@ def rule(files, file, start, end=None, rule_id="", **kw):
 
 
 # ---------------------------------------------------------------- official data (optional, not in this repo)
-from proofpath.datapaths import OFFICIAL_MISSING, has_official_data  # noqa: E402
+from proofpath.core.datapaths import OFFICIAL_MISSING, has_official_data  # noqa: E402
 
 needs_official = pytest.mark.skipif(not has_official_data(), reason=OFFICIAL_MISSING)

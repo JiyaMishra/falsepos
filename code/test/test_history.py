@@ -3,9 +3,9 @@
 from fixtures import needs_official
 from fixtures import investigate
 
-from proofpath.history import compare_history, load_history
-from proofpath.models import VerdictLabel
-from proofpath.rules import run_rules
+from proofpath.decision.history import compare_history, load_history
+from proofpath.core.models import VerdictLabel
+from proofpath.rules.engine import run_rules
 from test_rule_checks import API, AUTHZ
 
 

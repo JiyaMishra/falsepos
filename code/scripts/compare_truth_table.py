@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "code" / "src"))
 os.environ["PROOFPATH_OFFICIAL_ZIP"] = sys.argv[1]
 from openpyxl import load_workbook
-from proofpath.service import Service
+from proofpath.app.service import Service
 
 MAP = {"LIKELY_VALID": "LIKELY_VALID_DEFECT", "NEEDS_MANUAL_REVIEW": "NEEDS_MORE_EVIDENCE"}
 xlsx = sys.argv[2] if len(sys.argv) > 2 else str(ROOT / "docs/truth_table/Vulnerability_Truth_Table.xlsx")

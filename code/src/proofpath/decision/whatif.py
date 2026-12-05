@@ -9,9 +9,9 @@ from __future__ import annotations
 import time
 from typing import Optional
 
-from proofpath.context import Workspace
-from proofpath.repos import Snapshot, safe_relpath
-from proofpath.verdict import analyse
+from proofpath.analysis.context import Workspace
+from proofpath.analysis.repos import Snapshot, safe_relpath
+from proofpath.decision.verdict import analyse
 
 MAX_BYTES = 512_000
 

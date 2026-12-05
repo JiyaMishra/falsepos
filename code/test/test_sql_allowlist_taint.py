@@ -5,11 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 from fixtures import investigate
 
-from proofpath import api
+from proofpath.app import api
 from proofpath.main import app
-from proofpath.models import VerdictLabel
-from proofpath.service import Service
-from proofpath.verdict import analyse
+from proofpath.core.models import VerdictLabel
+from proofpath.app.service import Service
+from proofpath.decision.verdict import analyse
 
 SVC = "src/main/java/com/t35/synthetic/fleet/service/WorkOrderService.java"
 REPO = "src/main/java/com/t35/synthetic/fleet/repo/WorkOrderRepository.java"

@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from proofpath.config import load_settings
+from proofpath.core.settings import load_settings
 from proofpath.main import app
 
 client = TestClient(app)

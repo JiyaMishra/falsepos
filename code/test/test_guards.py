@@ -3,10 +3,10 @@
 import pytest
 from fixtures import Mem, investigate
 
-from proofpath.artifacts import scan_artifacts
-from proofpath.callgraph import build_index
-from proofpath.models import GuardKind, GuardStatus, PathStatus, VerdictLabel
-from proofpath.paths import analyse_paths
+from proofpath.analysis.artifacts import scan_artifacts
+from proofpath.analysis.callgraph import build_index
+from proofpath.core.models import GuardKind, GuardStatus, PathStatus, VerdictLabel
+from proofpath.analysis.paths import analyse_paths
 
 CTRL = """package a;
 @RestController class Api {{
@@ -48,7 +48,7 @@ def test_policy_checks_the_same_record_through_a_local_alias():
 
 @pytest.mark.parametrize("method", ["resolve", "requireLogin"])
 def test_resolving_identity_does_not_authorize_the_selected_record(method):
-    from proofpath.verdict import analyse
+    from proofpath.decision.verdict import analyse
 
     resolver = """package a;
 class Resolver {

@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from proofpath.repos import Snapshot, UnsafePathError
+from proofpath.analysis.repos import Snapshot, UnsafePathError
 
 ALLOWED_SUFFIXES = {".java", ".xml", ".yml", ".yaml", ".properties", ".gradle", ".kts", ".json", ".toml", ".conf", ".md", ".txt", ".sql"}
 ALLOWED_NAMES = {"pom.xml", "build.gradle", "settings.gradle", "gradle.properties", "snapshot.json"}

@@ -3,10 +3,10 @@
 from fixtures import needs_official
 import pytest
 
-from proofpath import rules
-from proofpath.context import Workspace, load_all_findings
-from proofpath.models import EvidenceRole, RuleFamily
-from proofpath.rules import Builder, run_rules
+from proofpath.rules import engine as rules
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.core.models import EvidenceRole, RuleFamily
+from proofpath.rules.engine import Builder, run_rules
 
 WS = Workspace()
 FINDINGS = {f.finding_id: f for f in load_all_findings().findings}

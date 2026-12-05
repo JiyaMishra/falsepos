@@ -17,10 +17,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
-from proofpath.authorization import ResourceScope, policy_scope, statement_reaches_step
-from proofpath.callgraph import CodeIndex, EntryPoint, mkey
-from proofpath.javaindex import MethodDecl, TypeDecl
-from proofpath.models import CodeLocation, GuardKind, GuardResult, GuardStatus
+from proofpath.analysis.authorization import ResourceScope, policy_scope, statement_reaches_step
+from proofpath.analysis.callgraph import CodeIndex, EntryPoint, mkey
+from proofpath.analysis.javaindex import MethodDecl, TypeDecl
+from proofpath.core.models import CodeLocation, GuardKind, GuardResult, GuardStatus
 
 K = GuardKind
 AUTHZ_CWES = {"862", "285", "863", "639", "284"}

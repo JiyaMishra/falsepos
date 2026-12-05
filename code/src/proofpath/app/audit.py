@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from proofpath.models import GENESIS_HASH, AuditEvent
+from proofpath.core.models import GENESIS_HASH, AuditEvent
 
 
 class AuditLog:
