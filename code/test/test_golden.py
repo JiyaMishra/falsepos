@@ -19,7 +19,9 @@ GOLDEN = {  # finding: (label, FP confidence, evidence quality)
 FINDINGS = {f.finding_id: f for f in load_all_findings().findings}
 
 
-@pytest.mark.parametrize("fid", [pytest.param(f, marks=needs_official) if f.startswith("CASE-") else f for f in sorted(GOLDEN)])
+@pytest.mark.parametrize(
+    "fid", [pytest.param(f, marks=needs_official) if f.startswith("CASE-") else f for f in sorted(GOLDEN)]
+)
 def test_golden_scores(fid):
     v = analyse(Workspace(), FINDINGS[fid]).verdict
     assert (v.label, v.fp_confidence.total, v.reference.total) == GOLDEN[fid]
@@ -29,11 +31,20 @@ def test_golden_scores(fid):
 def test_case_006_receipt_is_frozen():
     v = analyse(Workspace(), FINDINGS["CASE-006"]).verdict
     assert {f.key: f.contribution for f in [*v.fp_confidence.factors, *v.fp_confidence.penalties]} == {
-        "path_coverage": 17.5, "guard_strength": 16.25, "rule_support": 0.0, "scanner_limitation": 0.0,
-        "history_support": 0.0, "contradiction": -20.0}
+        "path_coverage": 17.5,
+        "guard_strength": 16.25,
+        "rule_support": 0.0,
+        "scanner_limitation": 0.0,
+        "history_support": 0.0,
+        "contradiction": -20.0,
+    }
     assert {f.key: f.contribution for f in v.reference.factors} == {
-        "citations_resolve": 30.0, "path_complete": 25.0, "entry_point_identified": 15.0, "evidence_variety": 10.0,
-        "context_verified": 15.0}
+        "citations_resolve": 30.0,
+        "path_complete": 25.0,
+        "entry_point_identified": 15.0,
+        "evidence_variety": 10.0,
+        "context_verified": 15.0,
+    }
 
 
 def _digest() -> str:

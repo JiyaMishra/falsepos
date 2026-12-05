@@ -17,8 +17,9 @@ def test_three_sample_repos_with_valid_manifests():
 
 
 def test_every_team_file_is_marked_synthetic():
-    unmarked = [str(p.relative_to(REPOS_DIR)) for p in REPOS_DIR.rglob("*") if p.is_file()
-                and MARKER not in p.read_text()]
+    unmarked = [
+        str(p.relative_to(REPOS_DIR)) for p in REPOS_DIR.rglob("*") if p.is_file() and MARKER not in p.read_text()
+    ]
     assert unmarked == []
 
 

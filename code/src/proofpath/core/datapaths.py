@@ -34,5 +34,7 @@ def has_official_data() -> bool:
     return official_zip() is not None
 
 
-OFFICIAL_MISSING = ("official data zip not found: set PROOFPATH_OFFICIAL_ZIP to its path, or put "
-                    f"{OFFICIAL_ZIP_NAME} in official_data/ (see README, 'Official data')")
+OFFICIAL_MISSING = (
+    "official data zip not found: set PROOFPATH_OFFICIAL_ZIP to its path, or put "
+    f"{OFFICIAL_ZIP_NAME} in official_data/ (see README, 'Official data')"
+)

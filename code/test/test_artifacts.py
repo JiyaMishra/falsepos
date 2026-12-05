@@ -22,11 +22,19 @@ def _dep(art, name):
     return next(d for d in art.dependencies if d.artifact == name)
 
 
-@pytest.mark.parametrize("path,kind", [
-    ("pom.xml", "manifest"), ("build.gradle", "manifest"), ("src/main/resources/application-prod.yml", "config"),
-    ("src/main/resources/application.properties", "config"), ("src/test/java/a/FooFixtures.java", "test"),
-    ("src/main/java/a/BookingRepositoryIT.java", "test"), ("src/main/java/a/Foo.java", "source"),
-    ("README.md", "other")])
+@pytest.mark.parametrize(
+    "path,kind",
+    [
+        ("pom.xml", "manifest"),
+        ("build.gradle", "manifest"),
+        ("src/main/resources/application-prod.yml", "config"),
+        ("src/main/resources/application.properties", "config"),
+        ("src/test/java/a/FooFixtures.java", "test"),
+        ("src/main/java/a/BookingRepositoryIT.java", "test"),
+        ("src/main/java/a/Foo.java", "source"),
+        ("README.md", "other"),
+    ],
+)
 def test_classify(path, kind):
     assert classify(path) == kind
 
@@ -47,14 +55,22 @@ def test_gradle_dependencies():
 def test_requirements_and_package_json():
     req = parse_requirements("requirements.txt", "# c\nflask==3.0.0\nrequests>=2\n-r other.txt\n")
     assert [(d.artifact, d.version) for d in req] == [("flask", "3.0.0"), ("requests", None)]
-    pj = parse_package_json("package.json", '{"dependencies": {"left-pad": "^1.3.0"}, "devDependencies": {"jest": "29.0.0"}}')
-    assert [(d.artifact, d.version, d.scope) for d in pj] == [("left-pad", "1.3.0", "compile"), ("jest", "29.0.0", "test")]
+    pj = parse_package_json(
+        "package.json", '{"dependencies": {"left-pad": "^1.3.0"}, "devDependencies": {"jest": "29.0.0"}}'
+    )
+    assert [(d.artifact, d.version, d.scope) for d in pj] == [
+        ("left-pad", "1.3.0", "compile"),
+        ("jest", "29.0.0", "test"),
+    ]
 
 
 def test_config_values_per_profile_with_lines():
     assert FLEET.config_value("server.error.include-message") == ("never", "src/main/resources/application.yml", 10)
     assert FLEET.config_value("server.error.include-message", "dev")[0] == "always"
-    assert FLEET.config_value("fleet.mail.password", "prod")[:2] == ("${FLEET_MAIL_PASSWORD}", "src/main/resources/application-prod.yml")
+    assert FLEET.config_value("fleet.mail.password", "prod")[:2] == (
+        "${FLEET_MAIL_PASSWORD}",
+        "src/main/resources/application-prod.yml",
+    )
     assert FLEET.config_value("fleet.mail.password") is None  # not set for the default profile
     assert TIX.config_value("tickets.debug.sql-console") == ("false", "src/main/resources/application.properties", 6)
     assert TIX.config_value("tickets.preview.public") is None
@@ -66,15 +82,18 @@ def test_test_paths_detected():
     assert is_test_path("src/test/java/x/Y.java") and not is_test_path("src/main/java/x/Y.java")
 
 
-@pytest.mark.parametrize("art,affected,status", [
-    ("FLEET", "org.synthetic.libs:yaml-lite:2.2.0", "DIFFERENT"),
-    ("FLEET", "org.synthetic.libs:xml-flow:1.1.0", "NOT_DECLARED"),
-    ("TIX", "org.synthetic.libs:json-path-lite:1.4.0", "MATCH"),
-    ("TIX", "org.synthetic.libs:qr-render:2.8.0", "DIFFERENT"),
-    ("FLEET", "org.springframework.boot:spring-boot-starter-web:3.0.0", "UNKNOWN"),
-    ("FLEET", "fleet-maintenance 1.8.0", "NOT_DECLARED"),
-    ("FLEET", None, "UNKNOWN"),
-])
+@pytest.mark.parametrize(
+    "art,affected,status",
+    [
+        ("FLEET", "org.synthetic.libs:yaml-lite:2.2.0", "DIFFERENT"),
+        ("FLEET", "org.synthetic.libs:xml-flow:1.1.0", "NOT_DECLARED"),
+        ("TIX", "org.synthetic.libs:json-path-lite:1.4.0", "MATCH"),
+        ("TIX", "org.synthetic.libs:qr-render:2.8.0", "DIFFERENT"),
+        ("FLEET", "org.springframework.boot:spring-boot-starter-web:3.0.0", "UNKNOWN"),
+        ("FLEET", "fleet-maintenance 1.8.0", "NOT_DECLARED"),
+        ("FLEET", None, "UNKNOWN"),
+    ],
+)
 def test_compare_affected_version_with_manifest(art, affected, status):
     assert compare_version(affected, {"FLEET": FLEET, "TIX": TIX}[art].dependencies).status == status
 

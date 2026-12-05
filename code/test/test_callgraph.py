@@ -19,7 +19,9 @@ def _callers(ix, qualified):
 @needs_official
 def test_case_006_edges_resolve_through_fields():
     assert _callers(CASE6, "PayrollRepository.findAllForPeriod") == [
-        "PayrollExportService.exportPeriod", "PayrollExportService.summary"]
+        "PayrollExportService.exportPeriod",
+        "PayrollExportService.summary",
+    ]
     assert _callers(CASE6, "PayrollAccessPolicy.requirePayrollAdmin") == ["PayrollExportService.summary"]
     assert _callers(CASE6, "PayrollExportService.exportPeriod") == ["PayrollExportController.export"]
 
@@ -42,7 +44,9 @@ def test_static_calls_and_constructor_injected_fields():
     fleet = build_index(REG.get("fleet-maintenance"))
     assert _callers(fleet, "SortColumns.resolve") == ["WorkOrderService.listForDepot"]
     assert _callers(TIX, "TicketTransferRepository.reassignOwner") == [
-        "SupportReassignService.reassign", "TransferService.transfer"]
+        "SupportReassignService.reassign",
+        "TransferService.transfer",
+    ]
 
 
 def test_missing_classes_become_gaps_not_guesses():
@@ -69,10 +73,14 @@ def test_interface_without_implementation_is_a_gap():
         def _load(self, rel):
             return self._f.get(rel)
 
-    ix = build_index(Mem({
-        "Gate.java": "package p; public interface Gate { void check(String u); }",
-        "Svc.java": "package p; public class Svc { private final Gate gate; void run(String u) { gate.check(u); } }",
-    }))
+    ix = build_index(
+        Mem(
+            {
+                "Gate.java": "package p; public interface Gate { void check(String u); }",
+                "Svc.java": "package p; public class Svc { private final Gate gate; void run(String u) { gate.check(u); } }",
+            }
+        )
+    )
     assert [g.kind for g in ix.gaps] == ["NO_IMPLEMENTATION"]
 
 

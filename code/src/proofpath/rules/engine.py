@@ -21,6 +21,7 @@ def check(rule_id: str):
     def register(fn: Check) -> Check:
         CHECKS[rule_id] = fn
         return fn
+
     return register
 
 
@@ -37,26 +38,55 @@ class Builder:
         self.extra_assumptions: list[str] = []
         self.notes: list[str] = []
 
-    def require(self, req_id: str, ok: bool, location: CodeLocation | None = None, why: str = "",
-                role: EvidenceRole = EvidenceRole.CONTROL_PRESENT, construct: str = "") -> bool:
+    def require(
+        self,
+        req_id: str,
+        ok: bool,
+        location: CodeLocation | None = None,
+        why: str = "",
+        role: EvidenceRole = EvidenceRole.CONTROL_PRESENT,
+        construct: str = "",
+    ) -> bool:
         if req_id not in self.met:
             raise KeyError(f"{self.rule.id} has no required evidence {req_id!r}")
         self.met[req_id] = bool(ok)
         if ok and location is not None:
-            self.evidence.append(Evidence(role=role, stance=Stance.SUPPORTS_FP, location=location,
-                                          code_construct=construct, explanation=why or req_id, rule_ref=req_id))
+            self.evidence.append(
+                Evidence(
+                    role=role,
+                    stance=Stance.SUPPORTS_FP,
+                    location=location,
+                    code_construct=construct,
+                    explanation=why or req_id,
+                    rule_ref=req_id,
+                )
+            )
         elif not ok and why:
             self.notes.append(why)
         return bool(ok)
 
-    def contradict(self, dis_id: str, location: CodeLocation, why: str,
-                   role: EvidenceRole = EvidenceRole.CONTROL_MISSING, construct: str = "") -> None:
+    def contradict(
+        self,
+        dis_id: str,
+        location: CodeLocation,
+        why: str,
+        role: EvidenceRole = EvidenceRole.CONTROL_MISSING,
+        construct: str = "",
+    ) -> None:
         if dis_id not in {d.id for d in self.rule.disqualifying_evidence}:
             raise KeyError(f"{self.rule.id} has no disqualifying evidence {dis_id!r}")
         if dis_id not in self.disqualifiers:
             self.disqualifiers.append(dis_id)
-        self.contradictions.append(Evidence(role=role, stance=Stance.CONTRADICTS_FP, location=location,
-                                            code_construct=construct, explanation=why, rule_ref=dis_id))
+        self.contradictions.append(
+            Evidence(
+                role=role,
+                stance=Stance.CONTRADICTS_FP,
+                location=location,
+                code_construct=construct,
+                explanation=why,
+                rule_ref=dis_id,
+            )
+        )
 
     def need(self, text: str) -> None:
         if text not in self.missing:
@@ -76,12 +106,20 @@ class Builder:
             summary = "; ".join(e.explanation for e in self.evidence[:2])
         else:
             summary = self.notes[0] if self.notes else "Required evidence not found."
-        return RuleResult(rule_id=self.rule.id, family=self.rule.family, title=self.rule.title, matched=matched,
-                          summary=summary, strength=round(len(found) / n, 4) if n else 0.0,
-                          requirements_met=found, disqualifiers_found=list(self.disqualifiers),
-                          evidence=self.evidence if matched else [], contradictions=self.contradictions,
-                          assumptions=list(self.rule.assumptions) + self.extra_assumptions if matched else
-                          self.extra_assumptions, missing_information=self.missing)
+        return RuleResult(
+            rule_id=self.rule.id,
+            family=self.rule.family,
+            title=self.rule.title,
+            matched=matched,
+            summary=summary,
+            strength=round(len(found) / n, 4) if n else 0.0,
+            requirements_met=found,
+            disqualifiers_found=list(self.disqualifiers),
+            evidence=self.evidence if matched else [],
+            contradictions=self.contradictions,
+            assumptions=list(self.rule.assumptions) + self.extra_assumptions if matched else self.extra_assumptions,
+            missing_information=self.missing,
+        )
 
 
 def run_rules(inv: Investigation, catalogue: RuleCatalogue) -> list[RuleResult]:
@@ -92,8 +130,15 @@ def run_rules(inv: Investigation, catalogue: RuleCatalogue) -> list[RuleResult]:
             continue
         fn = CHECKS.get(rule.id)
         if fn is None:
-            out.append(RuleResult(rule_id=rule.id, family=rule.family, title=rule.title, matched=False,
-                                  summary="No check is implemented for this rule."))
+            out.append(
+                RuleResult(
+                    rule_id=rule.id,
+                    family=rule.family,
+                    title=rule.title,
+                    matched=False,
+                    summary="No check is implemented for this rule.",
+                )
+            )
             continue
         b = Builder(rule, inv)
         fn(inv, b)

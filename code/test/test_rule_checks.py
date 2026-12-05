@@ -77,19 +77,31 @@ DEAD = "package a;\nclass Old {\n  void importRow(String s) {\n    db.exec(s);\n
 def test_dead_code_and_reflective_reference():
     r = rule({"Old.java": DEAD}, "Old.java", 4, rule_id="FP-DEAD-001")
     assert r.matched and r.evidence[0].location.start_line == 3
-    refl = rule({"Old.java": DEAD, "Boot.java": 'package a;\nclass Boot { void go() { Class.forName("a.Old"); } }'},
-                "Old.java", 4, rule_id="FP-DEAD-001")
+    refl = rule(
+        {"Old.java": DEAD, "Boot.java": 'package a;\nclass Boot { void go() { Class.forName("a.Old"); } }'},
+        "Old.java",
+        4,
+        rule_id="FP-DEAD-001",
+    )
     assert "reflective_reference" in refl.disqualifiers_found
-    sched = rule({"Old.java": DEAD.replace("  void importRow", "  @Scheduled(cron=\"0 0 * * * *\")\n  void importRow")},
-                 "Old.java", 5, rule_id="FP-DEAD-001")
+    sched = rule(
+        {"Old.java": DEAD.replace("  void importRow", '  @Scheduled(cron="0 0 * * * *")\n  void importRow')},
+        "Old.java",
+        5,
+        rule_id="FP-DEAD-001",
+    )
     assert not sched.matched  # a scheduled job is an entry point
 
 
 def test_test_only_code_and_main_reference():
     t = {"src/test/java/a/Fixtures.java": 'package a;\nclass Fixtures {\n  String pw = "hunter22";\n}'}
     assert rule(t, "src/test/java/a/Fixtures.java", 3, rule_id="FP-TEST-001").matched
-    used = rule({**t, "src/main/java/a/App.java": "package a;\nclass App { Fixtures f; }"},
-                "src/test/java/a/Fixtures.java", 3, rule_id="FP-TEST-001")
+    used = rule(
+        {**t, "src/main/java/a/App.java": "package a;\nclass App { Fixtures f; }"},
+        "src/test/java/a/Fixtures.java",
+        3,
+        rule_id="FP-TEST-001",
+    )
     assert "referenced_from_main" in used.disqualifiers_found
 
 
@@ -107,36 +119,84 @@ SRC = {"src/main/java/a/A.java": "package a;\nclass A {\n  void go() {}\n}"}
 
 
 def test_test_scope_dependency():
-    r = rule({**SRC, "pom.xml": POM % ("1.0.0", "test")}, "pom.xml", 5, cwe="1395", affected="org.lib:parser:1.0.0",
-             rule_id="FP-TEST-002")
+    r = rule(
+        {**SRC, "pom.xml": POM % ("1.0.0", "test")},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:1.0.0",
+        rule_id="FP-TEST-002",
+    )
     assert r.matched and r.evidence[0].location.start_line == 5
-    r2 = rule({**SRC, "pom.xml": POM % ("1.0.0", "compile")}, "pom.xml", 5, cwe="1395",
-              affected="org.lib:parser:1.0.0", rule_id="FP-TEST-002")
+    r2 = rule(
+        {**SRC, "pom.xml": POM % ("1.0.0", "compile")},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:1.0.0",
+        rule_id="FP-TEST-002",
+    )
     assert "also_runtime_scope" in r2.disqualifiers_found
 
 
 def test_version_mismatch():
-    newer = rule({**SRC, "pom.xml": POM % ("2.4.1", "compile")}, "pom.xml", 5, cwe="1395",
-                 affected="org.lib:parser:2.2.0", rule_id="FP-DEP-001")
+    newer = rule(
+        {**SRC, "pom.xml": POM % ("2.4.1", "compile")},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:2.2.0",
+        rule_id="FP-DEP-001",
+    )
     assert newer.matched
-    same = rule({**SRC, "pom.xml": POM % ("2.2.0", "compile")}, "pom.xml", 5, cwe="1395",
-                affected="org.lib:parser:2.2.0", rule_id="FP-DEP-001")
+    same = rule(
+        {**SRC, "pom.xml": POM % ("2.2.0", "compile")},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:2.2.0",
+        rule_id="FP-DEP-001",
+    )
     assert same.disqualifiers_found == ["version_matches"]
-    older = rule({**SRC, "pom.xml": POM % ("2.0.0", "compile")}, "pom.xml", 5, cwe="1395",
-                 affected="org.lib:parser:2.2.0", rule_id="FP-DEP-001")
+    older = rule(
+        {**SRC, "pom.xml": POM % ("2.0.0", "compile")},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:2.2.0",
+        rule_id="FP-DEP-001",
+    )
     assert not older.matched  # older versions are usually affected too
-    managed = rule({**SRC, "pom.xml": POM.replace("<version>%s</version>", "") % "compile"}, "pom.xml", 5,
-                   cwe="1395", affected="org.lib:parser:2.2.0", rule_id="FP-DEP-001")
+    managed = rule(
+        {**SRC, "pom.xml": POM.replace("<version>%s</version>", "") % "compile"},
+        "pom.xml",
+        5,
+        cwe="1395",
+        affected="org.lib:parser:2.2.0",
+        rule_id="FP-DEP-001",
+    )
     assert "managed_elsewhere" in managed.disqualifiers_found and managed.missing_information
 
 
 def test_library_not_declared_or_imported():
     pom = POM.replace("parser", "other")
-    r = rule({**SRC, "pom.xml": pom % ("1.0", "compile")}, "pom.xml", 1, cwe="1395", affected="org.lib:parser:1.0.0",
-             rule_id="FP-DEP-002")
+    r = rule(
+        {**SRC, "pom.xml": pom % ("1.0", "compile")},
+        "pom.xml",
+        1,
+        cwe="1395",
+        affected="org.lib:parser:1.0.0",
+        rule_id="FP-DEP-002",
+    )
     assert r.overturned and "transitive_possible" in r.disqualifiers_found  # same publisher
-    r2 = rule({**SRC, "pom.xml": pom.replace("org.lib", "com.else") % ("1.0", "compile")}, "pom.xml", 1, cwe="1395",
-              affected="org.lib:parser:1.0.0", rule_id="FP-DEP-002")
+    r2 = rule(
+        {**SRC, "pom.xml": pom.replace("org.lib", "com.else") % ("1.0", "compile")},
+        "pom.xml",
+        1,
+        cwe="1395",
+        affected="org.lib:parser:1.0.0",
+        rule_id="FP-DEP-002",
+    )
     assert r2.matched
 
 
@@ -171,12 +231,20 @@ SORT = """package a;
 
 
 def test_allowlist_on_every_route_and_raw_fallback():
-    files = {"Q.java": SQLSVC.replace("package a;", "package a;\nimport java.util.List;"),
-             "S.java": SORT.replace("package a;", "package a;\nimport java.util.List;\nimport java.util.Map;")}
+    files = {
+        "Q.java": SQLSVC.replace("package a;", "package a;\nimport java.util.List;"),
+        "S.java": SORT.replace("package a;", "package a;\nimport java.util.List;\nimport java.util.Map;"),
+    }
     ok = rule({**files, "S.java": files["S.java"] % "get(sort)"}, "Q.java", 9, 10, cwe="89", rule_id="FP-SAN-001")
     assert ok.matched
-    raw = rule({**files, "S.java": files["S.java"] % "getOrDefault(sort, sort)"}, "Q.java", 9, 10, cwe="89",
-               rule_id="FP-SAN-001")
+    raw = rule(
+        {**files, "S.java": files["S.java"] % "getOrDefault(sort, sort)"},
+        "Q.java",
+        9,
+        10,
+        cwe="89",
+        rule_id="FP-SAN-001",
+    )
     assert "raw_value_fallback" in raw.disqualifiers_found
 
 
@@ -193,11 +261,21 @@ import java.nio.file.Path;
 
 
 def test_path_containment():
-    ok = rule({"F.java": FILES % (".normalize()", "if (!p.startsWith(base)) throw new SecurityException();")},
-              "F.java", 8, cwe="22", rule_id="FP-SAN-003")
+    ok = rule(
+        {"F.java": FILES % (".normalize()", "if (!p.startsWith(base)) throw new SecurityException();")},
+        "F.java",
+        8,
+        cwe="22",
+        rule_id="FP-SAN-003",
+    )
     assert ok.matched
-    weak = rule({"F.java": FILES % ('.normalize(); name = name.replace("..", "")', "")}, "F.java", 8, cwe="22",
-                rule_id="FP-SAN-003")
+    weak = rule(
+        {"F.java": FILES % ('.normalize(); name = name.replace("..", "")', "")},
+        "F.java",
+        8,
+        cwe="22",
+        rule_id="FP-SAN-003",
+    )
     assert not weak.matched and "string_replacement_only" in weak.disqualifiers_found
 
 
@@ -231,28 +309,39 @@ class L {
 
 def test_masked_logging():
     assert rule({"Account.java": LOG, "L.java": LOGGER % "acct"}, "L.java", 4, cwe="532", rule_id="FP-SAN-005").matched
-    bad = rule({"Account.java": LOG, "L.java": LOGGER % "acct, acct.getPassword()"}, "L.java", 4, cwe="532",
-               rule_id="FP-SAN-005")
+    bad = rule(
+        {"Account.java": LOG, "L.java": LOGGER % "acct, acct.getPassword()"},
+        "L.java",
+        4,
+        cwe="532",
+        rule_id="FP-SAN-005",
+    )
     assert "field_logged_directly" in bad.disqualifiers_found
 
 
-@pytest.mark.parametrize("display", [
-    'return "card=" + cardNumber + ", email=****";',
-    'return "card=****, email=" + email;',
-    'if (cardNumber == null) return "redacted"; return cardNumber;',
-    'return "redacted card=" + redact(cardNumber);',
-])
+@pytest.mark.parametrize(
+    "display",
+    [
+        'return "card=" + cardNumber + ", email=****";',
+        'return "card=****, email=" + email;',
+        'if (cardNumber == null) return "redacted"; return cardNumber;',
+        'return "redacted card=" + redact(cardNumber);',
+    ],
+)
 def test_incomplete_object_redaction_requires_manual_review(display):
     from proofpath.core.models import VerdictLabel
     from proofpath.decision.verdict import analyse
 
-    account = """package a;
+    account = (
+        """package a;
 class Account {
   String cardNumber;
   String email;
   public String toString() { %s }
   private String redact(String value) { return value; }
-}""" % display
+}"""
+        % display
+    )
     reachable_logger = (LOGGER % "acct").replace("  void go", "  @Scheduled\n  void go")
     inv, ws = investigate({"Account.java": account, "L.java": reachable_logger}, "L.java", 5, cwe="532")
     verdict = analyse(ws, inv.finding).verdict
@@ -273,7 +362,7 @@ UP = """package a;
 
 
 def test_upload_handling():
-    assert rule({"U.java": UP % "UUID.randomUUID() + \".png\""}, "U.java", 6, cwe="434", rule_id="FP-SAN-006").matched
+    assert rule({"U.java": UP % 'UUID.randomUUID() + ".png"'}, "U.java", 6, cwe="434", rule_id="FP-SAN-006").matched
     bad = rule({"U.java": UP % "file.getOriginalFilename()"}, "U.java", 6, cwe="434", rule_id="FP-SAN-006")
     assert "client_name_kept" in bad.disqualifiers_found and not bad.matched
 
@@ -288,11 +377,21 @@ REDIR = """package a;
 
 
 def test_redirect_host_allowlist():
-    ok = rule({"Rd.java": REDIR % "String host = URI.create(next).getHost(); if (!HOSTS.contains(host)) return \"/\";"},
-              "Rd.java", 5, cwe="601", rule_id="FP-SAN-007")
+    ok = rule(
+        {"Rd.java": REDIR % 'String host = URI.create(next).getHost(); if (!HOSTS.contains(host)) return "/";'},
+        "Rd.java",
+        5,
+        cwe="601",
+        rule_id="FP-SAN-007",
+    )
     assert ok.matched and not ok.contradictions
-    bad = rule({"Rd.java": REDIR % 'if (!next.startsWith("https://good.example")) return "/";'}, "Rd.java", 5,
-               cwe="601", rule_id="FP-SAN-007")
+    bad = rule(
+        {"Rd.java": REDIR % 'if (!next.startsWith("https://good.example")) return "/";'},
+        "Rd.java",
+        5,
+        cwe="601",
+        rule_id="FP-SAN-007",
+    )
     assert bad.disqualifiers_found == ["prefix_or_substring_check"]
 
 
@@ -309,8 +408,13 @@ def test_externalized_secret_and_literal_fallback():
     assert ok.matched and any(e.location.file_path.endswith("application-prod.yml") for e in ok.evidence)
     fb = rule({"Mail.java": SECRET % ":changeme123", **cfg}, "Mail.java", 3, cwe="798", rule_id="FP-SECRET-001")
     assert not fb.matched and fb.disqualifiers_found == ["literal_default"] and fb.strength == 0.5
-    lit = rule({"Mail.java": SECRET % "", "src/main/resources/application-prod.yml": "mail:\n  password: hunter2\n"},
-               "Mail.java", 3, cwe="798", rule_id="FP-SECRET-001")
+    lit = rule(
+        {"Mail.java": SECRET % "", "src/main/resources/application-prod.yml": "mail:\n  password: hunter2\n"},
+        "Mail.java",
+        3,
+        cwe="798",
+        rule_id="FP-SECRET-001",
+    )
     assert "literal_in_config" in lit.disqualifiers_found
 
 
@@ -344,8 +448,11 @@ ERR = """package a;
 
 
 def test_neutralising_framework_setting():
-    files = {"E.java": ERR, "src/main/resources/application.yml": "server:\n  error:\n    include-stacktrace: always\n",
-             "src/main/resources/application-prod.yml": "server:\n  error:\n    include-stacktrace: never\n"}
+    files = {
+        "E.java": ERR,
+        "src/main/resources/application.yml": "server:\n  error:\n    include-stacktrace: always\n",
+        "src/main/resources/application-prod.yml": "server:\n  error:\n    include-stacktrace: never\n",
+    }
     assert rule(files, "E.java", 4, cwe="209", rule_id="FP-CONF-002").matched
     files["src/main/resources/application-prod.yml"] = "server:\n  error:\n    include-stacktrace: always\n"
     bad = rule(files, "E.java", 4, cwe="209", rule_id="FP-CONF-002")
@@ -353,8 +460,10 @@ def test_neutralising_framework_setting():
 
 
 def test_numbers_written_into_html_need_no_encoding():
-    files = {"Rev.java": "package a;\nrecord Rev(String name, int stars) {}",
-             "H.java": HTML.replace("String name, String note", "String name, Rev r") % "r.stars()"}
+    files = {
+        "Rev.java": "package a;\nrecord Rev(String name, int stars) {}",
+        "H.java": HTML.replace("String name, String note", "String name, Rev r") % "r.stars()",
+    }
     assert rule(files, "H.java", 5, cwe="79", rule_id="FP-SAN-004").matched
 
 

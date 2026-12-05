@@ -28,7 +28,9 @@ class Enriched:
     context_found_via: str = ""  # "application_id", "repository mapping" or ""
 
 
-def _find_context(finding: Finding, inventory: InventoryFile) -> tuple[AppContext | None, RepositoryMapping | None, str]:
+def _find_context(
+    finding: Finding, inventory: InventoryFile
+) -> tuple[AppContext | None, RepositoryMapping | None, str]:
     apps = inventory.by_id()
     if finding.application_id and finding.application_id in apps:
         app = apps[finding.application_id]
@@ -62,20 +64,37 @@ def enrich(finding: Finding, inventory: InventoryFile, snapshot: SnapshotView | 
     notes: dict[str, str] = {}
     context, mapping, via = _find_context(finding, inventory)
 
-    commit = _compare("commit", finding.commit, {
-        "snapshot manifest": snapshot.commit if snapshot else None,
-        "inventory": mapping.expected_commit if mapping else None}, notes)
-    branch = _compare("branch", finding.branch, {
-        "snapshot manifest": snapshot.branch if snapshot else None,
-        "inventory": mapping.expected_branch if mapping else None}, notes)
+    commit = _compare(
+        "commit",
+        finding.commit,
+        {
+            "snapshot manifest": snapshot.commit if snapshot else None,
+            "inventory": mapping.expected_commit if mapping else None,
+        },
+        notes,
+    )
+    branch = _compare(
+        "branch",
+        finding.branch,
+        {
+            "snapshot manifest": snapshot.branch if snapshot else None,
+            "inventory": mapping.expected_branch if mapping else None,
+        },
+        notes,
+    )
 
     if context is None:
         inventory_ok = None
-        notes["inventory_record"] = (f"No inventory record for application {finding.application_id!r}."
-                                     if finding.application_id else "No application id and no repository mapping.")
+        notes["inventory_record"] = (
+            f"No inventory record for application {finding.application_id!r}."
+            if finding.application_id
+            else "No application id and no repository mapping."
+        )
     elif context.missing_fields():
         inventory_ok = False
-        notes["inventory_record"] = f"Inventory record {context.app_id} is incomplete: missing {', '.join(context.missing_fields())}."
+        notes["inventory_record"] = (
+            f"Inventory record {context.app_id} is incomplete: missing {', '.join(context.missing_fields())}."
+        )
     else:
         inventory_ok = True
         notes["inventory_record"] = f"Complete inventory record {context.app_id} (found by {via})."
@@ -85,11 +104,19 @@ def enrich(finding: Finding, inventory: InventoryFile, snapshot: SnapshotView | 
         notes["deployment_profile"] = f"Inventory records deployment profile {context.deployment_profile!r}."
     else:
         profile = None
-        notes["deployment_profile"] = "Deployment profile is not recorded, so profile-dependent behaviour cannot be checked."
+        notes["deployment_profile"] = (
+            "Deployment profile is not recorded, so profile-dependent behaviour cannot be checked."
+        )
 
     location = _check_location(finding, snapshot, notes)
-    verification = Verification(commit=commit, branch=branch, deployment_profile=profile,
-                                inventory_record=inventory_ok, scanner_location=location, notes=notes)
+    verification = Verification(
+        commit=commit,
+        branch=branch,
+        deployment_profile=profile,
+        inventory_record=inventory_ok,
+        scanner_location=location,
+        notes=notes,
+    )
     return Enriched(finding=finding, context=context, verification=verification, context_found_via=via)
 
 
@@ -109,9 +136,13 @@ def _check_location(finding: Finding, snapshot: SnapshotView | None, notes: dict
         return None
     end = finding.end_line or finding.line_number
     if end > count:
-        notes["scanner_location"] = f"Lines {finding.line_number}-{end} are past the end of {finding.file_path} ({count} lines)."
+        notes["scanner_location"] = (
+            f"Lines {finding.line_number}-{end} are past the end of {finding.file_path} ({count} lines)."
+        )
         return False
-    notes["scanner_location"] = f"{finding.file_path}:{finding.line_number}-{end} exists in snapshot {snapshot.snapshot_id}."
+    notes["scanner_location"] = (
+        f"{finding.file_path}:{finding.line_number}-{end} exists in snapshot {snapshot.snapshot_id}."
+    )
     return True
 
 
@@ -133,6 +164,7 @@ def app_lookup(app_id: str, findings: list[Finding], inventory: InventoryFile) -
     app_id = app_id.strip()
     context = inventory.by_id().get(app_id)
     repos = {m.repository_name for m in context.repository_mapping} if context else set()
-    mine = [f for f in findings
-            if f.application_id == app_id or (f.application_id is None and f.repository_name in repos)]
+    mine = [
+        f for f in findings if f.application_id == app_id or (f.application_id is None and f.repository_name in repos)
+    ]
     return AppView(app_id=app_id, context=context, findings=mine)

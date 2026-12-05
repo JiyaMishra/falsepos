@@ -67,17 +67,31 @@ class LocalFolderRequest(BaseModel):
 @router.get("/local")
 def local_status():
     from proofpath.ingest.localcode import LocalFolderSnapshot, local_mode_enabled
-    folders = [s.summary() for s in (svc().ws.registry.get(i) for i in svc().ws.registry.ids())
-               if isinstance(s, LocalFolderSnapshot)]
-    waiting = sorted({f.snapshot_id for f in svc().findings.values() if f.snapshot_id and svc().ws.registry.get(f.snapshot_id) is None})
+
+    folders = [
+        s.summary()
+        for s in (svc().ws.registry.get(i) for i in svc().ws.registry.ids())
+        if isinstance(s, LocalFolderSnapshot)
+    ]
+    waiting = sorted(
+        {
+            f.snapshot_id
+            for f in svc().findings.values()
+            if f.snapshot_id and svc().ws.registry.get(f.snapshot_id) is None
+        }
+    )
     return {"enabled": local_mode_enabled(), "folders": folders, "waiting_for_code": waiting}
 
 
 @router.post("/local/add")
 def local_add(req: LocalFolderRequest):
     from proofpath.ingest.localcode import LocalFolderSnapshot, local_mode_enabled, validate_local_root
+
     if not local_mode_enabled():
-        raise HTTPException(403, "Local folders are only available when ProofPath runs on your own computer (desktop app or PROOFPATH_LOCAL=1).")
+        raise HTTPException(
+            403,
+            "Local folders are only available when ProofPath runs on your own computer (desktop app or PROOFPATH_LOCAL=1).",
+        )
     name = (req.name or "").strip() or None
     if name and not re.fullmatch(r"[\w.\-]{1,80}", name):
         raise HTTPException(400, "The name may only use letters, numbers, dots, dashes and underscores.")
@@ -106,6 +120,7 @@ def upload_code(req: CodeUpload):
     import binascii
 
     from proofpath.ingest.uploadcode import MAX_ZIP_BYTES, BadArchiveError, ZipUploadSnapshot
+
     name = req.name.strip()
     if len(req.content_base64) > MAX_ZIP_BYTES * 4 // 3 + 16:
         raise HTTPException(413, f"The zip is too large (limit {MAX_ZIP_BYTES // 1_000_000} MB).")
@@ -115,14 +130,19 @@ def upload_code(req: CodeUpload):
     try:
         snap = ZipUploadSnapshot(name, base64.b64decode(req.content_base64, validate=True))
     except (binascii.Error, ValueError) as e:
-        raise HTTPException(400, str(e) if isinstance(e, BadArchiveError) else "The upload was not valid base64.") from e
+        raise HTTPException(
+            400, str(e) if isinstance(e, BadArchiveError) else "The upload was not valid base64."
+        ) from e
     replaced = reg.get(name) is not None
     reg.add_snapshot(snap)
     svc().ws.forget(name)
     ids = sorted(f.finding_id for f in svc().findings.values() if f.snapshot_id == name)
     out = snap.summary() | {"replaced": replaced, "rescan_finding_ids": ids}
-    out["prompt"] = (f"Code for {name} is loaded. Re-scan the {len(ids)} finding(s) that use it?" if ids
-                     else f"Code for {name} is loaded. No findings use it yet.")
+    out["prompt"] = (
+        f"Code for {name} is loaded. Re-scan the {len(ids)} finding(s) that use it?"
+        if ids
+        else f"Code for {name} is loaded. No findings use it yet."
+    )
     return out
 
 
@@ -153,9 +173,16 @@ def progress(job_id: str):
 
 
 @router.get("/findings")
-def findings(verdict: str | None = None, severity: str | None = None, cwe: str | None = None,
-             app: str | None = None, scan_type: str | None = None, q: str | None = None,
-             review: str | None = None, sort: str = "risk"):
+def findings(
+    verdict: str | None = None,
+    severity: str | None = None,
+    cwe: str | None = None,
+    app: str | None = None,
+    scan_type: str | None = None,
+    q: str | None = None,
+    review: str | None = None,
+    sort: str = "risk",
+):
     try:
         return svc().list(verdict, severity, cwe, app, scan_type, q, review, sort)
     except ValueError as e:
@@ -200,7 +227,10 @@ def whatif(fid: str, body: WhatIfRequest):
 @router.get("/findings/{fid}/whatif/suggest")
 def whatif_suggest(fid: str):
     try:
-        return svc().whatif_suggest(fid) or {"path": None, "explanation": "No ready-made edit: there is no protected route to copy a check from, or no unprotected route to add it to. Edit any file yourself to try a change."}
+        return svc().whatif_suggest(fid) or {
+            "path": None,
+            "explanation": "No ready-made edit: there is no protected route to copy a check from, or no unprotected route to add it to. Edit any file yourself to try a change.",
+        }
     except KeyError as e:
         _404(e)
 
@@ -243,10 +273,16 @@ def export(fid: str, format: str = "json"):
     if fmt == "html":
         return HTMLResponse(to_html(pkg))
     if fmt in ("md", "markdown"):
-        return PlainTextResponse(to_markdown(pkg), media_type="text/markdown",
-                                 headers={"Content-Disposition": f'attachment; filename="{name}.md"'})
-    return PlainTextResponse(to_json(pkg), media_type="application/json",
-                             headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
+        return PlainTextResponse(
+            to_markdown(pkg),
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="{name}.md"'},
+        )
+    return PlainTextResponse(
+        to_json(pkg),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{name}.json"'},
+    )
 
 
 @router.get("/audit")

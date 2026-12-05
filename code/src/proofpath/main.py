@@ -16,8 +16,7 @@ app = FastAPI(
     title="ProofPath",
     version=__version__,
     description=(
-        "Decision support for triaging scanner findings. "
-        "It recommends; only a human reviewer sets the final decision."
+        "Decision support for triaging scanner findings. It recommends; only a human reviewer sets the final decision."
     ),
 )
 

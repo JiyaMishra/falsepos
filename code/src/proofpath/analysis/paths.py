@@ -66,8 +66,10 @@ def find_targets(ix: CodeIndex, file: str, start: int, end: int) -> tuple[list[M
             if start <= f.line <= end:
                 users = [m for m in t.methods if re.search(rf"\b{re.escape(f.name)}\b", m.body)]
                 if users:
-                    return users, (f"Flagged lines {start}-{end} declare field {t.name}.{f.name}; "
-                                   f"following the methods that use it: {', '.join(m.qualified for m in users)}.")
+                    return users, (
+                        f"Flagged lines {start}-{end} declare field {t.name}.{f.name}; "
+                        f"following the methods that use it: {', '.join(m.qualified for m in users)}."
+                    )
                 return [], f"Flagged field {t.name}.{f.name} is not used by any method in {t.name}."
     return [], f"No method or field of {file} covers lines {start}-{end}."
 
@@ -75,8 +77,9 @@ def find_targets(ix: CodeIndex, file: str, start: int, end: int) -> tuple[list[M
 # ---------------------------------------------------------------------- enumeration
 
 
-def _walk(ix: CodeIndex, chain: list[MethodDecl], lines: list[int], out: list[RawPath], dead: list[str],
-          state: dict) -> None:
+def _walk(
+    ix: CodeIndex, chain: list[MethodDecl], lines: list[int], out: list[RawPath], dead: list[str], state: dict
+) -> None:
     head = chain[0]
     if len(out) >= MAX_PATHS or len(chain) > MAX_DEPTH:
         state["truncated"] = True
@@ -93,8 +96,15 @@ def _walk(ix: CodeIndex, chain: list[MethodDecl], lines: list[int], out: list[Ra
         _walk(ix, [edge.caller, *chain], [edge.line, *lines], out, dead, state)
 
 
-def analyse_paths(ix: CodeIndex, file: str, start: int, end: int | None = None, cwe: str | None = None,
-                  artifacts=None, profile: str | None = None) -> PathAnalysis:
+def analyse_paths(
+    ix: CodeIndex,
+    file: str,
+    start: int,
+    end: int | None = None,
+    cwe: str | None = None,
+    artifacts=None,
+    profile: str | None = None,
+) -> PathAnalysis:
     end = end or start
     targets, note = find_targets(ix, file, start, end)
     raw: list[RawPath] = []
@@ -130,22 +140,38 @@ def _flagged_span(ix: CodeIndex, t: MethodDecl, start: int, end: int) -> tuple[i
 
 def _to_trace(ix: CodeIndex, r: RawPath, cwe: str | None, artifacts, profile: str | None) -> PathTrace:
     steps, guards, gaps = [], [], []
-    scopes = (path_resource_scopes(ix, r.hops, r.lines, r.target_end)
-              if cwe is None or str(cwe) in AUTHZ_CWES else [None] * len(r.hops))
+    scopes = (
+        path_resource_scopes(ix, r.hops, r.lines, r.target_end)
+        if cwe is None or str(cwe) in AUTHZ_CWES
+        else [None] * len(r.hops)
+    )
     for i, (hop, line) in enumerate(zip(r.hops, r.lines)):
         last = i == len(r.hops) - 1
-        loc = CodeLocation(file_path=hop.file, start_line=line, end_line=r.target_end if last else line,
-                           symbol=hop.qualified)
+        loc = CodeLocation(
+            file_path=hop.file, start_line=line, end_line=r.target_end if last else line, symbol=hop.qualified
+        )
         steps.append(PathStep(symbol=hop.qualified, location=loc))
-        g, gp = hop_guards(ix, hop, r.target_end if last else line, cwe, is_target=last, gap_limit=line,
-                           next_hop=None if last else r.hops[i + 1], resource_scope=scopes[i])
+        g, gp = hop_guards(
+            ix,
+            hop,
+            r.target_end if last else line,
+            cwe,
+            is_target=last,
+            gap_limit=line,
+            next_hop=None if last else r.hops[i + 1],
+            resource_scope=scopes[i],
+        )
         guards += [guard for guard in annotation_guards(ix, hop, cwe) + g if guard not in guards]
         gaps += gp
     # Calls on the flagged lines themselves to code that is not in the snapshot (an interface with no
     # implementation, an external sanitizer): the sink's behaviour is unknown, so the route is not resolved.
     t = r.hops[-1]
-    sink_gaps = [str(gap) for c, gap in ix.call_gaps.get(mkey(t), []) if r.lines[-1] <= c.line <= r.target_end
-                 and (gap.kind == "NO_IMPLEMENTATION" or _ENCODER_NAME.match(c.name) or _CHECK_NAME.match(c.name))]
+    sink_gaps = [
+        str(gap)
+        for c, gap in ix.call_gaps.get(mkey(t), [])
+        if r.lines[-1] <= c.line <= r.target_end
+        and (gap.kind == "NO_IMPLEMENTATION" or _ENCODER_NAME.match(c.name) or _CHECK_NAME.match(c.name))
+    ]
     route = route_guards(ix, r.entry, cwe, artifacts, profile)
     guards += route.guards
     gaps += route.gaps
@@ -162,8 +188,9 @@ def _to_trace(ix: CodeIndex, r: RawPath, cwe: str | None, artifacts, profile: st
         status = PathStatus.UNGUARDED
     if status is PathStatus.GUARDED and not any(g.status is GuardStatus.PRESENT for g in guards):
         status = PathStatus.UNRESOLVED
-    return PathTrace(entry_point=r.entry.label, entry_kind=r.entry.kind, steps=steps, guards=guards,
-                     gaps=gaps, status=status)
+    return PathTrace(
+        entry_point=r.entry.label, entry_kind=r.entry.kind, steps=steps, guards=guards, gaps=gaps, status=status
+    )
 
 
 def describe(analysis: PathAnalysis) -> str:
@@ -171,8 +198,12 @@ def describe(analysis: PathAnalysis) -> str:
     out = [analysis.target_note, f"{len(analysis.paths)} route(s) reach the flagged code."]
     for i, p in enumerate(analysis.paths, 1):
         out.append(f"\nRoute {i}: {p.entry_point}  [{p.status.value}]")
-        out.append("  " + " → ".join(f"{s.symbol} ({s.location.file_path.rsplit('/', 1)[-1]}:{s.location.start_line})"
-                                     for s in p.steps))
+        out.append(
+            "  "
+            + " → ".join(
+                f"{s.symbol} ({s.location.file_path.rsplit('/', 1)[-1]}:{s.location.start_line})" for s in p.steps
+            )
+        )
         for g in p.guards:
             out.append(f"  guard {g.status.value}: {g.reason}")
         for gap in p.gaps:

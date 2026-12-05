@@ -19,17 +19,28 @@ class AuditLog:
     def __init__(self, path: str | None = None):
         self._events: list[AuditEvent] = []
         self._lock = threading.Lock()
-        self.path = Path(path) if path else (Path(os.environ["PROOFPATH_AUDIT_FILE"])
-                                             if os.environ.get("PROOFPATH_AUDIT_FILE") else None)
+        self.path = (
+            Path(path)
+            if path
+            else (Path(os.environ["PROOFPATH_AUDIT_FILE"]) if os.environ.get("PROOFPATH_AUDIT_FILE") else None)
+        )
         if self.path and self.path.is_file():
             self._events = [AuditEvent.model_validate_json(x) for x in self.path.read_text().splitlines() if x.strip()]
 
-    def append(self, actor: str, action: str, finding_id: str | None = None,
-               payload: dict[str, Any] | None = None) -> AuditEvent:
+    def append(
+        self, actor: str, action: str, finding_id: str | None = None, payload: dict[str, Any] | None = None
+    ) -> AuditEvent:
         with self._lock:
             prev = self._events[-1].hash if self._events else GENESIS_HASH
-            e = AuditEvent(seq=len(self._events), timestamp=datetime.now(UTC), actor=actor, action=action,
-                           finding_id=finding_id, payload=payload or {}, prev_hash=prev).sealed()
+            e = AuditEvent(
+                seq=len(self._events),
+                timestamp=datetime.now(UTC),
+                actor=actor,
+                action=action,
+                finding_id=finding_id,
+                payload=payload or {},
+                prev_hash=prev,
+            ).sealed()
             self._events.append(e)
             if self.path:
                 with self.path.open("a", encoding="utf-8") as fh:
@@ -52,6 +63,10 @@ class AuditLog:
             if problem:
                 return {"ok": False, "count": len(self._events), "broken_at": i, "reason": problem}
             prev = e.hash
-        return {"ok": True, "count": len(self._events), "broken_at": None,
-                "reason": "Every event links to the one before it and none has been changed.",
-                "head": prev}
+        return {
+            "ok": True,
+            "count": len(self._events),
+            "broken_at": None,
+            "reason": "Every event links to the one before it and none has been changed.",
+            "head": prev,
+        }

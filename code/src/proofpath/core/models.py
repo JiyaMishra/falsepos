@@ -352,8 +352,14 @@ class AppContext(_Model):
 
     # Fields whose absence makes the record incomplete (shown as "unverified" in the UI).
     CORE_FIELDS: ClassVar[tuple[str, ...]] = (
-        "application_type", "internet_exposure", "hosting_zone", "authentication_pattern",
-        "data_classification", "deployment_profile", "repository_mapping", "trust_boundaries",
+        "application_type",
+        "internet_exposure",
+        "hosting_zone",
+        "authentication_pattern",
+        "data_classification",
+        "deployment_profile",
+        "repository_mapping",
+        "trust_boundaries",
     )
 
     def missing_fields(self) -> list[str]:
@@ -379,7 +385,13 @@ class Verification(_Model):
     scanner_location: bool | None = None
     notes: dict[str, str] = Field(default_factory=dict)
 
-    CHECKS: ClassVar[tuple[str, ...]] = ("commit", "branch", "deployment_profile", "inventory_record", "scanner_location")
+    CHECKS: ClassVar[tuple[str, ...]] = (
+        "commit",
+        "branch",
+        "deployment_profile",
+        "inventory_record",
+        "scanner_location",
+    )
 
     def unverified(self) -> list[str]:
         return [name for name in self.CHECKS if getattr(self, name) is not True]
@@ -499,7 +511,9 @@ class ScoreBreakdown(_Model):
     ) -> ScoreBreakdown:
         penalties = penalties or []
         raw = base + sum(f.contribution for f in factors) + sum(p.contribution for p in penalties)
-        return cls(name=name, base=base, factors=factors, penalties=penalties, total=round(min(100.0, max(0.0, raw)), 2))
+        return cls(
+            name=name, base=base, factors=factors, penalties=penalties, total=round(min(100.0, max(0.0, raw)), 2)
+        )
 
 
 class Verdict(_Model):

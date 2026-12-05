@@ -10,22 +10,33 @@ from proofpath.analysis.javaindex import Call, MethodDecl, Param, strip_code
 from proofpath.core.models import GuardStatus
 
 _IDENTIFIER = r"[A-Za-z_$][\w$]*"
-_PRINCIPAL = re.compile(r"^(?:[\w$.]+\.)?(?:principal|actor|caller|identity|authentication|auth|user)"
-                        r"\s*\.\s*(?:getName|getSubject|getUserId|current)\s*\(\s*\)$", re.I)
+_PRINCIPAL = re.compile(
+    r"^(?:[\w$.]+\.)?(?:principal|actor|caller|identity|authentication|auth|user)"
+    r"\s*\.\s*(?:getName|getSubject|getUserId|current)\s*\(\s*\)$",
+    re.I,
+)
 _LITERAL = re.compile(r'^(?:"(?:[^"\\]|\\.)*"|[0-9]+[lL]?)$')
 _RESOURCE = re.compile(r"(?:Id|Key)$|^(?:id|key|resource|record|requested|object|header|report|invoice|ticket|order)$")
 _IDENTITY = re.compile(r"^(?:actor|caller|principal|auth|user|currentUser|recipient|newOwner|subject)(?:Id|Key)?$")
-_RECORD_ACCESS = re.compile(r"^(?:find|read|load|delete|remove|replace|update|write|reassign|markCancelled|ownerOf)", re.I)
-_LOOKUP = re.compile(r"(?P<owner>(?:this\.)?[\w$]+)\s*\.\s*"
-                     r"(?:findById|findHeader|findForUpdate|getReferenceById)\s*"
-                     r"\(\s*(?P<key>[\w$]+)\s*\)(?:\s*\.\s*orElseThrow\s*\(.*\))?$", re.S)
+_RECORD_ACCESS = re.compile(
+    r"^(?:find|read|load|delete|remove|replace|update|write|reassign|markCancelled|ownerOf)", re.I
+)
+_LOOKUP = re.compile(
+    r"(?P<owner>(?:this\.)?[\w$]+)\s*\.\s*"
+    r"(?:findById|findHeader|findForUpdate|getReferenceById)\s*"
+    r"\(\s*(?P<key>[\w$]+)\s*\)(?:\s*\.\s*orElseThrow\s*\(.*\))?$",
+    re.S,
+)
 _ROLE_TEST = re.compile(
     r"(?:\w+\s*!=\s*null\s*&&\s*)?(?:[\w$.]+\.)?(?:"
     r"(?:has(?:Any)?(?:Role|Authority)|isUserInRole)\s*\([^()]*\)|"
     r"getAuthorities\s*\(\s*\)\s*\.\s*stream\s*\(\s*\)\s*\.\s*anyMatch\s*\(\s*"
-    r"\w+\s*->\s*[\w$.]+\.equals\(\s*\w+\.getAuthority\(\s*\)\s*\)\s*\))")
-_DENY_IF = re.compile(r"\bif\s*\(([^;{}]+)\)\s*\{?\s*throw\s+new\s+"
-                      r"(?:[\w.]+\.)?(?:AccessDeniedException|ForbiddenException)\b")
+    r"\w+\s*->\s*[\w$.]+\.equals\(\s*\w+\.getAuthority\(\s*\)\s*\)\s*\))"
+)
+_DENY_IF = re.compile(
+    r"\bif\s*\(([^;{}]+)\)\s*\{?\s*throw\s+new\s+"
+    r"(?:[\w.]+\.)?(?:AccessDeniedException|ForbiddenException)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -42,8 +53,9 @@ def _resource_parameter(param: Param) -> bool:
     )
 
 
-def _origin(method: MethodDecl, expression: str, line: int, receiver: str = "",
-            seen: frozenset[str] = frozenset()) -> str | None:
+def _origin(
+    method: MethodDecl, expression: str, line: int, receiver: str = "", seen: frozenset[str] = frozenset()
+) -> str | None:
     """Recognize parameters, simple aliases, and local record loads with the same repository."""
     expression = expression.strip()
     if _LITERAL.fullmatch(expression):
@@ -58,9 +70,11 @@ def _origin(method: MethodDecl, expression: str, line: int, receiver: str = "",
         return None
     lines = method.body.splitlines(keepends=True)
     end = line - method.start_line
-    source = "".join(lines[:end + 1])
+    source = "".join(lines[: end + 1])
     masked = strip_code(source)
-    mutation = rf"(?:\+\+|--)\s*\b{re.escape(expression)}\b|(?<![\w$.]){re.escape(expression)}\s*(?:\+\+|--|[+*/%&|^\-]=)"
+    mutation = (
+        rf"(?:\+\+|--)\s*\b{re.escape(expression)}\b|(?<![\w$.]){re.escape(expression)}\s*(?:\+\+|--|[+*/%&|^\-]=)"
+    )
     if re.search(mutation, masked):
         return None
     assignments = list(re.finditer(rf"(?<![\w$.]){re.escape(expression)}\s*=(?!=)\s*([^;]+);", masked))
@@ -72,19 +86,25 @@ def _origin(method: MethodDecl, expression: str, line: int, receiver: str = "",
     assigned_line = method.start_line + source.count("\n", 0, assignment.start())
     if assigned_line >= line or not statement_reaches_step(method, assigned_line, line):
         return None  # the call graph stores line numbers, not within-line execution order
-    value = source[assignment.start(1):assignment.end(1)]
+    value = source[assignment.start(1) : assignment.end(1)]
     return _origin(method, value, assigned_line, receiver, seen | {expression})
 
 
 def _calls_in_span(method: MethodDecl, start: int, end: int) -> list[Call]:
-    return [call for call in method.calls if not call.is_method_ref and start <= call.line <= end
-            and _RECORD_ACCESS.match(call.name) and call.arguments is not None]
+    return [
+        call
+        for call in method.calls
+        if not call.is_method_ref
+        and start <= call.line <= end
+        and _RECORD_ACCESS.match(call.name)
+        and call.arguments is not None
+    ]
 
 
 def _target_scope(method: MethodDecl, start: int, end: int) -> ResourceScope:
     """Find the record selectors used at the flagged statement."""
     body = strip_code(method.body)
-    source = "\n".join(body.splitlines()[start - method.start_line:end - method.start_line + 1])
+    source = "\n".join(body.splitlines()[start - method.start_line : end - method.start_line + 1])
     params = {param.name for param in method.params}
     named = {param.name for param in method.params if _resource_parameter(param)}
     calls = _calls_in_span(method, start, end)
@@ -96,10 +116,12 @@ def _target_scope(method: MethodDecl, start: int, end: int) -> ResourceScope:
     return ResourceScope(frozenset(values), receiver)
 
 
-def _previous_scope(ix: CodeIndex, caller: MethodDecl, callee: MethodDecl, line: int,
-                    downstream: ResourceScope) -> ResourceScope:
-    edges = [edge for edge in ix.callees.get(mkey(caller), [])
-             if edge.line == line and mkey(edge.callee) == mkey(callee)]
+def _previous_scope(
+    ix: CodeIndex, caller: MethodDecl, callee: MethodDecl, line: int, downstream: ResourceScope
+) -> ResourceScope:
+    edges = [
+        edge for edge in ix.callees.get(mkey(caller), []) if edge.line == line and mkey(edge.callee) == mkey(callee)
+    ]
     if len(edges) != 1 or not downstream.values or edges[0].call.arguments is None:
         return ResourceScope()
     call = edges[0].call
@@ -112,8 +134,7 @@ def _previous_scope(ix: CodeIndex, caller: MethodDecl, callee: MethodDecl, line:
     return ResourceScope(frozenset(values), call.qualifier) if None not in values else ResourceScope()
 
 
-def path_resource_scopes(ix: CodeIndex, hops: list[MethodDecl], lines: list[int],
-                         end: int) -> list[ResourceScope]:
+def path_resource_scopes(ix: CodeIndex, hops: list[MethodDecl], lines: list[int], end: int) -> list[ResourceScope]:
     """Carry the flagged record selectors backward through call arguments on this path."""
     scopes = [_target_scope(hops[-1], lines[-1], end)]
     for i in range(len(hops) - 2, -1, -1):
@@ -136,7 +157,7 @@ def statement_reaches_step(method: MethodDecl, statement_line: int, step_line: i
             ):
                 return False
         if line == step_line:
-            return check_blocks is not None and tuple(context[:len(check_blocks)]) == check_blocks
+            return check_blocks is not None and tuple(context[: len(check_blocks)]) == check_blocks
         for col, token in enumerate(text):
             if token == "{":
                 context.append((line, col))
@@ -158,10 +179,13 @@ def policy_scope(edge: Edge, scope: ResourceScope) -> tuple[GuardStatus, str]:
             allowed = re.fullmatch(r"!\s*(\w+)", condition)
             if allowed:
                 assignment = rf"\b{re.escape(allowed[1])}\s*=(?!=)\s*([^;]+);"
-                values = re.findall(assignment, body[:denied.start()])
+                values = re.findall(assignment, body[: denied.start()])
                 if len(values) == 1 and _ROLE_TEST.fullmatch(values[0].strip()):
                     return GuardStatus.PRESENT, "The denial checks an operation-wide role or permission."
-        return GuardStatus.INSUFFICIENT, f"{guard} can deny access without proving permission for this operation or record."
+        return (
+            GuardStatus.INSUFFICIENT,
+            f"{guard} can deny access without proving permission for this operation or record.",
+        )
     used = set(re.findall(_IDENTIFIER, body))
     indices = [i for i in indices if edge.callee.params[i].name in used]
     if not indices:

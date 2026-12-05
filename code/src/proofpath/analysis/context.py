@@ -53,11 +53,12 @@ class Investigation:
     @property
     def flagged_text(self) -> str:
         lines = self.file_text.splitlines()
-        return "\n".join(lines[self.start - 1:self.end]) if self.start else ""
+        return "\n".join(lines[self.start - 1 : self.end]) if self.start else ""
 
     @cached_property
     def sql_queries(self):
         from proofpath.analysis.sqlflow import trace_queries
+
         return trace_queries(self)
 
     @property
@@ -69,10 +70,15 @@ class Investigation:
         ctx = self.enriched.context
         return ctx.deployment_profile if ctx else None
 
-    def loc(self, file: str | None = None, start: int | None = None, end: int | None = None,
-            symbol: str | None = None) -> CodeLocation:
-        return CodeLocation(file_path=file or self.file or "(unknown)", start_line=start or None,
-                            end_line=(end if end and start and end >= start else None), symbol=symbol)
+    def loc(
+        self, file: str | None = None, start: int | None = None, end: int | None = None, symbol: str | None = None
+    ) -> CodeLocation:
+        return CodeLocation(
+            file_path=file or self.file or "(unknown)",
+            start_line=start or None,
+            end_line=(end if end and start and end >= start else None),
+            symbol=symbol,
+        )
 
     def line(self, file: str, n: int) -> str:
         text = (self.snapshot.read(file) if self.snapshot else None) or ""
@@ -83,8 +89,12 @@ class Investigation:
 class Workspace:
     """Loaded data plus per-snapshot caches. Read-only: nothing here writes to the samples."""
 
-    def __init__(self, registry: RepoRegistry | None = None, inventory: InventoryFile | None = None,
-                 catalogue: RuleCatalogue | None = None):
+    def __init__(
+        self,
+        registry: RepoRegistry | None = None,
+        inventory: InventoryFile | None = None,
+        catalogue: RuleCatalogue | None = None,
+    ):
         self.registry = registry or RepoRegistry()
         self.inventory = inventory or load_inventory()
         self.catalogue = catalogue or load_rule_catalogue()
@@ -114,9 +124,15 @@ class Workspace:
         artifacts = self.artifacts(snap) if snap else None
         paths = None
         if index and finding.file_path and finding.line_number and location.in_range:
-            paths = analyse_paths(index, finding.file_path, finding.line_number, finding.end_line, cwe=finding.cwe,
-                                  artifacts=artifacts, profile=enriched.context.deployment_profile
-                                  if enriched.context else None)
+            paths = analyse_paths(
+                index,
+                finding.file_path,
+                finding.line_number,
+                finding.end_line,
+                cwe=finding.cwe,
+                artifacts=artifacts,
+                profile=enriched.context.deployment_profile if enriched.context else None,
+            )
         return Investigation(finding, snap, index, artifacts, enriched, location, paths, self)
 
 

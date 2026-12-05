@@ -25,8 +25,14 @@ from collections import Counter
 from pathlib import Path
 
 LABELS = ["LIKELY_FALSE_POSITIVE", "NEEDS_MANUAL_REVIEW", "LIKELY_VALID"]
-ALIASES = {"LIKELY_VALID_DEFECT": "LIKELY_VALID", "VALID": "LIKELY_VALID", "NEEDS_MORE_EVIDENCE": "NEEDS_MANUAL_REVIEW",
-           "NEEDS_REVIEW": "NEEDS_MANUAL_REVIEW", "FALSE_POSITIVE": "LIKELY_FALSE_POSITIVE", "FP": "LIKELY_FALSE_POSITIVE"}
+ALIASES = {
+    "LIKELY_VALID_DEFECT": "LIKELY_VALID",
+    "VALID": "LIKELY_VALID",
+    "NEEDS_MORE_EVIDENCE": "NEEDS_MANUAL_REVIEW",
+    "NEEDS_REVIEW": "NEEDS_MANUAL_REVIEW",
+    "FALSE_POSITIVE": "LIKELY_FALSE_POSITIVE",
+    "FP": "LIKELY_FALSE_POSITIVE",
+}
 
 
 def norm(label: str) -> str:
@@ -87,8 +93,11 @@ def main() -> None:
         from proofpath.analysis.repos import RepoRegistry
         from proofpath.core.schemas import load_inventory
         from proofpath.ingest.findings import load_file
-        ws = Workspace(registry=RepoRegistry(samples_root=a.dir / "snapshots", load_official=False),
-                       inventory=load_inventory(a.dir / "inventory.json"))
+
+        ws = Workspace(
+            registry=RepoRegistry(samples_root=a.dir / "snapshots", load_official=False),
+            inventory=load_inventory(a.dir / "inventory.json"),
+        )
         loaded = load_file(a.dir / "findings.json").findings
     truth = load_labels(a.labels) if a.labels else None
     findings = {f.finding_id: f for f in loaded if truth is None or f.finding_id in truth}
@@ -100,11 +109,21 @@ def main() -> None:
         try:
             v = analyse(ws, findings[fid]).verdict
         except Exception as e:  # report, never hide: a crash counts as a wrong answer
-            results[fid] = {"expected": (truth or {}).get(fid), "engine": "ERROR", "fp_confidence": 0.0,
-                            "evidence_quality": 0.0, "why": repr(e)}
+            results[fid] = {
+                "expected": (truth or {}).get(fid),
+                "engine": "ERROR",
+                "fp_confidence": 0.0,
+                "evidence_quality": 0.0,
+                "why": repr(e),
+            }
             continue
-        results[fid] = {"expected": (truth or {}).get(fid), "engine": v.label.value,
-                        "fp_confidence": v.fp_confidence.total, "evidence_quality": v.reference.total, "why": v.why}
+        results[fid] = {
+            "expected": (truth or {}).get(fid),
+            "engine": v.label.value,
+            "fp_confidence": v.fp_confidence.total,
+            "evidence_quality": v.reference.total,
+            "why": v.why,
+        }
     if truth is None:
         print(Counter(r["engine"] for r in results.values()))
         for k, r in results.items():
@@ -123,18 +142,27 @@ def main() -> None:
 
     def pr(label: str) -> str:
         tp, pred, real = cm[(label, label)], sum(cm[(t, label)] for t in LABELS), sum(cm[(label, p)] for p in LABELS)
-        return (f"{label}: precision {tp}/{pred}" + (f" ({100 * tp / pred:.0f}%)" if pred else "") +
-                f", recall {tp}/{real}" + (f" ({100 * tp / real:.0f}%)" if real else ""))
+        return (
+            f"{label}: precision {tp}/{pred}"
+            + (f" ({100 * tp / pred:.0f}%)" if pred else "")
+            + f", recall {tp}/{real}"
+            + (f" ({100 * tp / real:.0f}%)" if real else "")
+        )
+
     print()
     for x in LABELS:
         print(pr(x))
-    dangerous = [k for k, r in results.items() if r["expected"] == "LIKELY_VALID" and r["engine"] == "LIKELY_FALSE_POSITIVE"]
+    dangerous = [
+        k for k, r in results.items() if r["expected"] == "LIKELY_VALID" and r["engine"] == "LIKELY_FALSE_POSITIVE"
+    ]
     print(f"\nReal defects called likely false positive: {len(dangerous)} {dangerous if dangerous else ''}")
     wrong = {k: r for k, r in results.items() if r["expected"] != r["engine"]}
     if wrong:
         print("\nWrong cases:")
         for k, r in wrong.items():
-            print(f"  {k}: expected {r['expected']}, engine {r['engine']} (FP {r['fp_confidence']:.0f}) - {r['why'][:160]}")
+            print(
+                f"  {k}: expected {r['expected']}, engine {r['engine']} (FP {r['fp_confidence']:.0f}) - {r['why'][:160]}"
+            )
     if a.out:
         a.out.write_text(json.dumps(results, indent=1, sort_keys=True))
         print(f"\nPer-case results written to {a.out}")

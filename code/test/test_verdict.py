@@ -33,12 +33,15 @@ def test_proof_unguarded_route_trace():
     assert v.proof.startswith("Unguarded route POST /api/y/{id}: Api.b (Api.java:5) → Svc.open")
 
 
-@pytest.mark.parametrize("properties,expected", [
-    ("<release>1.4.0</release>", VerdictLabel.LIKELY_VALID),
-    ("<release>2.0.1</release>", VerdictLabel.LIKELY_FALSE_POSITIVE),
-    ("<release>${other}</release><other>${release}</other>", VerdictLabel.NEEDS_MANUAL_REVIEW),
-    ("", VerdictLabel.NEEDS_MANUAL_REVIEW),
-])
+@pytest.mark.parametrize(
+    "properties,expected",
+    [
+        ("<release>1.4.0</release>", VerdictLabel.LIKELY_VALID),
+        ("<release>2.0.1</release>", VerdictLabel.LIKELY_FALSE_POSITIVE),
+        ("<release>${other}</release><other>${release}</other>", VerdictLabel.NEEDS_MANUAL_REVIEW),
+        ("", VerdictLabel.NEEDS_MANUAL_REVIEW),
+    ],
+)
 def test_maven_dependency_with_local_version_property(properties, expected):
     pom = f"""<project><properties>{properties}</properties><dependencies>
   <dependency><groupId>org.fixture</groupId><artifactId>parser</artifactId>
@@ -50,15 +53,18 @@ def test_maven_dependency_with_local_version_property(properties, expected):
     assert "pom.xml:2" in verdict.why and "${release}" in verdict.why
 
 
-@pytest.mark.parametrize("lock_path,configuration,expected", [
-    ("gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.LIKELY_FALSE_POSITIVE),
-    ("gradle.lockfile", "testRuntimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
-    ("other/gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
-])
+@pytest.mark.parametrize(
+    "lock_path,configuration,expected",
+    [
+        ("gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.LIKELY_FALSE_POSITIVE),
+        ("gradle.lockfile", "testRuntimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
+        ("other/gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
+    ],
+)
 def test_gradle_dynamic_version_requires_production_lock(lock_path, configuration, expected):
     files = {
-        "build.gradle.kts": 'dependencyLocking { lockAllConfigurations() }\n'
-                            'dependencies {\n    implementation("org.fixture:parser:1.+")\n}\n',
+        "build.gradle.kts": "dependencyLocking { lockAllConfigurations() }\n"
+        'dependencies {\n    implementation("org.fixture:parser:1.+")\n}\n',
         lock_path: f"org.fixture:parser:1.9.2={configuration}\n",
     }
     inv, ws = investigate(files, "build.gradle.kts", 3, cwe="1395", affected="org.fixture:parser:1.4.0")
@@ -73,8 +79,10 @@ def test_one_newer_module_does_not_clear_an_affected_production_dependency():
   <dependency><groupId>org.fixture</groupId><artifactId>parser</artifactId>
     <version>{version}</version><scope>{scope}</scope></dependency>
 </dependencies></project>"""
-    files = {"pom.xml": pom.format(version="2.0.1", scope="compile"),
-             "worker/pom.xml": pom.format(version="1.4.0", scope="runtime")}
+    files = {
+        "pom.xml": pom.format(version="2.0.1", scope="compile"),
+        "worker/pom.xml": pom.format(version="1.4.0", scope="runtime"),
+    }
     inv, ws = investigate(files, "pom.xml", 2, cwe="1395", affected="org.fixture:parser:1.4.0")
     verdict = analyse(ws, inv.finding).verdict
     assert verdict.label is VerdictLabel.LIKELY_VALID
@@ -128,8 +136,9 @@ def test_flip_for_false_positive_adds_an_unprotected_route():
 @needs_official
 def test_devils_advocate_argues_the_other_side():
     v = run("CASE-006").verdict
-    assert v.devils_advocate.startswith("Case for false positive: 1 of 2 route(s) are checked by "
-                                        "PayrollAccessPolicy.requirePayrollAdmin")
+    assert v.devils_advocate.startswith(
+        "Case for false positive: 1 of 2 route(s) are checked by PayrollAccessPolicy.requirePayrollAdmin"
+    )
     fp = fixture("safe").verdict
     assert fp.devils_advocate.startswith("Case for true positive:")
     assert run("CASE-016").verdict.devils_advocate.startswith("Case for deciding now")

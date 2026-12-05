@@ -26,10 +26,12 @@ def wait(client, job):
     raise AssertionError("analysis did not finish")
 
 
-CSV = ("finding_id,application_id,cwe,title,severity,scan_type,file_path,line_number,repository_name\n"
-       "U-1,APP-T35-TIX,639,IDOR,HIGH,SAST,src/main/java/com/t35/synthetic/tickets/transfer/"
-       "TicketTransferRepository.java,20,event-ticketing\n"
-       "U-2,APP-T35-TIX,639,IDOR,NOPE,SAST,x.java,3,event-ticketing\n")
+CSV = (
+    "finding_id,application_id,cwe,title,severity,scan_type,file_path,line_number,repository_name\n"
+    "U-1,APP-T35-TIX,639,IDOR,HIGH,SAST,src/main/java/com/t35/synthetic/tickets/transfer/"
+    "TicketTransferRepository.java,20,event-ticketing\n"
+    "U-2,APP-T35-TIX,639,IDOR,NOPE,SAST,x.java,3,event-ticketing\n"
+)
 
 
 def test_upload_csv_reports_rows_and_errors(client):

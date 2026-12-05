@@ -39,8 +39,9 @@ def test_case_006_summary_guarded_and_export_unguarded():
     assert summary.guards[0].location.start_line == 28
     assert export.status is PathStatus.UNGUARDED and export.gaps == []
     assert [g.status for g in export.guards] == [GuardStatus.INSUFFICIENT]  # signed-in only (SecurityConfig)
-    assert export.arrow_chain() == ("PayrollExportController.export → PayrollExportService.exportPeriod → "
-                                    "PayrollRepository.findAllForPeriod")
+    assert export.arrow_chain() == (
+        "PayrollExportController.export → PayrollExportService.exportPeriod → PayrollRepository.findAllForPeriod"
+    )
 
 
 def test_tix_007_second_route_is_unguarded():
@@ -54,7 +55,9 @@ def test_tix_007_second_route_is_unguarded():
 def test_all_routes_guarded_when_every_caller_checks():
     a = analyse_paths(build_index(REG.get("fleet-maintenance")), F + "repo/WorkOrderRepository.java", 32, 35)
     assert {p.entry_point: p.status for p in a.paths} == {
-        "GET /api/work-orders/{id}": PathStatus.GUARDED, "POST /api/work-orders/{id}/close": PathStatus.GUARDED}
+        "GET /api/work-orders/{id}": PathStatus.GUARDED,
+        "POST /api/work-orders/{id}/close": PathStatus.GUARDED,
+    }
 
 
 def test_dead_code_has_no_routes():
@@ -99,5 +102,6 @@ def test_depth_limit_is_reported():
 @needs_official
 def test_describe_is_deterministic():
     ix = build_index(REG.get("CASE-006"))
-    assert describe(analyse_paths(ix, "PayrollRepository.java", 17, 24)) == \
-        describe(analyse_paths(build_index(REG.get("CASE-006")), "PayrollRepository.java", 17, 24))
+    assert describe(analyse_paths(ix, "PayrollRepository.java", 17, 24)) == describe(
+        analyse_paths(build_index(REG.get("CASE-006")), "PayrollRepository.java", 17, 24)
+    )

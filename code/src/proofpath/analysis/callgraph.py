@@ -14,15 +14,69 @@ from proofpath.analysis.javaindex import LAMBDA_PARAM, Call, FileIndex, MethodDe
 from proofpath.analysis.repos import Snapshot
 from proofpath.core.models import EntryPointKind
 
-FRAMEWORK_PREFIXES = ("java.", "javax.", "jakarta.", "org.springframework.", "org.slf4j.", "org.junit.",
-                      "org.mockito.", "org.assertj.", "com.github.tomakehurst.wiremock.", "org.hamcrest.")
-JAVA_LANG = {"String", "Object", "Integer", "Long", "Double", "Boolean", "Math", "System", "StringBuilder",
-             "Character", "Byte", "Short", "Float", "Number", "Thread", "Class", "Enum", "Iterable", "Runnable",
-             "Exception", "RuntimeException", "IllegalArgumentException", "IllegalStateException", "Record",
-             "Throwable", "Error", "CharSequence", "Comparable", "StringBuffer", "Void", "Override",
-             "int", "long", "double", "boolean", "char", "byte", "short", "float", "void", "var"}
-MAPPINGS = {"GetMapping": "GET", "PostMapping": "POST", "PutMapping": "PUT", "DeleteMapping": "DELETE",
-            "PatchMapping": "PATCH", "RequestMapping": None}
+FRAMEWORK_PREFIXES = (
+    "java.",
+    "javax.",
+    "jakarta.",
+    "org.springframework.",
+    "org.slf4j.",
+    "org.junit.",
+    "org.mockito.",
+    "org.assertj.",
+    "com.github.tomakehurst.wiremock.",
+    "org.hamcrest.",
+)
+JAVA_LANG = {
+    "String",
+    "Object",
+    "Integer",
+    "Long",
+    "Double",
+    "Boolean",
+    "Math",
+    "System",
+    "StringBuilder",
+    "Character",
+    "Byte",
+    "Short",
+    "Float",
+    "Number",
+    "Thread",
+    "Class",
+    "Enum",
+    "Iterable",
+    "Runnable",
+    "Exception",
+    "RuntimeException",
+    "IllegalArgumentException",
+    "IllegalStateException",
+    "Record",
+    "Throwable",
+    "Error",
+    "CharSequence",
+    "Comparable",
+    "StringBuffer",
+    "Void",
+    "Override",
+    "int",
+    "long",
+    "double",
+    "boolean",
+    "char",
+    "byte",
+    "short",
+    "float",
+    "void",
+    "var",
+}
+MAPPINGS = {
+    "GetMapping": "GET",
+    "PostMapping": "POST",
+    "PutMapping": "PUT",
+    "DeleteMapping": "DELETE",
+    "PatchMapping": "PATCH",
+    "RequestMapping": None,
+}
 LISTENERS = {"KafkaListener", "JmsListener", "RabbitListener", "EventListener", "SqsListener", "StreamListener"}
 FILTER_BASES = {"OncePerRequestFilter", "GenericFilterBean", "Filter", "HttpFilter"}
 BUILTIN_METHODS = {"name", "ordinal", "values", "valueOf", "compareTo", "equals", "hashCode", "toString", "getClass"}
@@ -30,7 +84,9 @@ BUILTIN_METHODS = {"name", "ordinal", "values", "valueOf", "compareTo", "equals"
 
 @dataclass
 class Gap:
-    kind: str  # MISSING_CLASS | MISSING_IMPORT | WILDCARD_IMPORT | NO_IMPLEMENTATION | UNKNOWN_SYMBOL | METHOD_NOT_FOUND
+    kind: (
+        str  # MISSING_CLASS | MISSING_IMPORT | WILDCARD_IMPORT | NO_IMPLEMENTATION | UNKNOWN_SYMBOL | METHOD_NOT_FOUND
+    )
     symbol: str
     file: str
     line: int
@@ -127,14 +183,29 @@ def _import_gaps(ix: CodeIndex) -> list[Gap]:
                 continue
             line = fi.text.count("\n", 0, m.start(2)) + 1
             if wildcard:
-                out.append(Gap("WILDCARD_IMPORT", full + ".*", path, line,
-                               f"wildcard import {full}.* cannot be checked class by class",
-                               external=_external_pkg(ix, full + ".x")))
+                out.append(
+                    Gap(
+                        "WILDCARD_IMPORT",
+                        full + ".*",
+                        path,
+                        line,
+                        f"wildcard import {full}.* cannot be checked class by class",
+                        external=_external_pkg(ix, full + ".x"),
+                    )
+                )
                 continue
             cls = full.rsplit(".", 1)[-1] if not m.group(1) else full.rsplit(".", 2)[-2]
             if cls not in ix.types:
-                out.append(Gap("MISSING_IMPORT", full, path, line, f"{full} is imported but is not in the snapshot",
-                               external=_external_pkg(ix, full)))
+                out.append(
+                    Gap(
+                        "MISSING_IMPORT",
+                        full,
+                        path,
+                        line,
+                        f"{full} is imported but is not in the snapshot",
+                        external=_external_pkg(ix, full),
+                    )
+                )
     return out
 
 
@@ -209,8 +280,13 @@ def _resolve(ix: CodeIndex, m: MethodDecl, call: Call) -> tuple[list[MethodDecl]
             return found, None
         if call.name in {f.name for f in me.fields} or call.name in BUILTIN_METHODS:
             return [], None
-        return [], Gap("METHOD_NOT_FOUND", f"{me.name}.{call.name}", m.file, call.line,
-                       f"{me.name}.{call.name}() is called but not declared in the snapshot")
+        return [], Gap(
+            "METHOD_NOT_FOUND",
+            f"{me.name}.{call.name}",
+            m.file,
+            call.line,
+            f"{me.name}.{call.name}() is called but not declared in the snapshot",
+        )
     head = q.split(".")[0]
     type_name = m.locals.get(head) or _field_type(ix, me, head)
     if type_name == LAMBDA_PARAM:
@@ -225,9 +301,14 @@ def _resolve(ix: CodeIndex, m: MethodDecl, call: Call) -> tuple[list[MethodDecl]
         cls = type_name.rsplit(".", 1)[-1]
         if cls in ix.types:
             return _resolve_on_type(ix, fi, m, call, cls)
-        return [], Gap("MISSING_CLASS", type_name, m.file, call.line,
-                       f"{type_name} is used ({cls}.{call.name}) but is not in the snapshot",
-                       external=_external_pkg(ix, type_name))
+        return [], Gap(
+            "MISSING_CLASS",
+            type_name,
+            m.file,
+            call.line,
+            f"{type_name} is used ({cls}.{call.name}) but is not in the snapshot",
+            external=_external_pkg(ix, type_name),
+        )
     if type_name is None:
         return [], Gap("UNKNOWN_SYMBOL", q, m.file, call.line, f"cannot tell what {q!r} is in {m.qualified}")
     if "." in q:
@@ -241,17 +322,27 @@ def _resolve_on_type(ix: CodeIndex, fi: FileIndex, m: MethodDecl, call: Call, ty
         if _is_external(fi, type_name):
             return [], None
         full = fi.import_for(type_name) or f"{fi.package}.{type_name}"
-        return [], Gap("MISSING_CLASS", full, m.file, call.line,
-                       f"{full} is used ({type_name}.{call.name}) but is not in the snapshot",
-                       external=_external_pkg(ix, full))
+        return [], Gap(
+            "MISSING_CLASS",
+            full,
+            m.file,
+            call.line,
+            f"{full} is used ({type_name}.{call.name}) but is not in the snapshot",
+            external=_external_pkg(ix, full),
+        )
     found = _methods_named(ix, types, call.name)
     targets: list[MethodDecl] = []
     for t in types:
         if t.kind == "interface":
             impls = _implementations(ix, t.name)
             if not impls:
-                return [], Gap("NO_IMPLEMENTATION", t.name, m.file, call.line,
-                               f"interface {t.name} has no implementation in the snapshot")
+                return [], Gap(
+                    "NO_IMPLEMENTATION",
+                    t.name,
+                    m.file,
+                    call.line,
+                    f"interface {t.name} has no implementation in the snapshot",
+                )
             targets += _methods_named(ix, impls, call.name)
     targets += [f for f in found if ix.type_of(f).kind != "interface"]
     if targets:
@@ -263,8 +354,13 @@ def _resolve_on_type(ix: CodeIndex, fi: FileIndex, m: MethodDecl, call: Call, ty
             return [], None  # record accessor
         if t.extends and not any(ix.types.get(e) for e in t.extends):
             return [], None  # inherited from an external superclass
-    return [], Gap("METHOD_NOT_FOUND", f"{type_name}.{call.name}", m.file, call.line,
-                   f"{type_name}.{call.name}() is called but not declared in the snapshot")
+    return [], Gap(
+        "METHOD_NOT_FOUND",
+        f"{type_name}.{call.name}",
+        m.file,
+        call.line,
+        f"{type_name}.{call.name}() is called but not declared in the snapshot",
+    )
 
 
 # ---------------------------------------------------------------------- entry points
@@ -287,8 +383,9 @@ def _entry_point(ix: CodeIndex, m: MethodDecl) -> EntryPoint | None:
                     mm = re.search(r"RequestMethod\.(\w+)", ann.args)
                     verb = mm.group(1) if mm else "ANY"
                 base = t.annotation("RequestMapping")
-                path = _route(base.values()[0] if base and base.values() else "",
-                              ann.values()[0] if ann.values() else "")
+                path = _route(
+                    base.values()[0] if base and base.values() else "", ann.values()[0] if ann.values() else ""
+                )
                 return EntryPoint(m, EntryPointKind.HTTP_ENDPOINT, f"{verb} {path}", path, verb)
     if m.name in ("doFilter", "doFilterInternal") and (set(t.extends) | set(t.implements)) & FILTER_BASES:
         return EntryPoint(m, EntryPointKind.FILTER, f"Filter {t.name}")
@@ -298,7 +395,10 @@ def _entry_point(ix: CodeIndex, m: MethodDecl) -> EntryPoint | None:
         return EntryPoint(m, EntryPointKind.MESSAGE_LISTENER, f"Listener {m.qualified}")
     if m.name == "main" and len(m.params) == 1 and m.params[0].type in ("String[]", "String..."):
         return EntryPoint(m, EntryPointKind.MAIN, f"main() in {t.name}")
-    if m.annotation("Bean") or m.annotation("PostConstruct") or (
-            m.name == "run" and {"CommandLineRunner", "ApplicationRunner"} & set(t.implements)):
+    if (
+        m.annotation("Bean")
+        or m.annotation("PostConstruct")
+        or (m.name == "run" and {"CommandLineRunner", "ApplicationRunner"} & set(t.implements))
+    ):
         return EntryPoint(m, EntryPointKind.OTHER, f"Framework startup: {m.qualified}")
     return None

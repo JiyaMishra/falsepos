@@ -18,10 +18,29 @@ if TYPE_CHECKING:
 _IDENTIFIER = r"[A-Za-z_$][\w$]*"
 _LITERAL = r'"(?:[^"\\]|\\.)*"'
 _CALL = re.compile(rf"(?:(?P<receiver>[\w$.]+)\s*\.\s*)?(?P<name>{_IDENTIFIER})\s*\((?P<args>.*)\)", re.S)
-_JDBC = {"JdbcTemplate", "NamedParameterJdbcTemplate", "JdbcOperations", "NamedParameterJdbcOperations",
-         "Statement", "Connection", "JdbcClient"}
-_QUERY = {"query", "queryForList", "queryForMap", "queryForObject", "queryForRowSet", "update", "batchUpdate",
-          "execute", "executeQuery", "executeUpdate", "prepareStatement", "sql"}
+_JDBC = {
+    "JdbcTemplate",
+    "NamedParameterJdbcTemplate",
+    "JdbcOperations",
+    "NamedParameterJdbcOperations",
+    "Statement",
+    "Connection",
+    "JdbcClient",
+}
+_QUERY = {
+    "query",
+    "queryForList",
+    "queryForMap",
+    "queryForObject",
+    "queryForRowSet",
+    "update",
+    "batchUpdate",
+    "execute",
+    "executeQuery",
+    "executeUpdate",
+    "prepareStatement",
+    "sql",
+}
 
 
 class Origin(IntEnum):
@@ -42,8 +61,12 @@ class Value:
 def _join(values: list[Value]) -> Value:
     if not values:
         return Value()
-    return Value(max(v.origin for v in values), any(v.placeholder for v in values),
-                 frozenset.union(*(v.lines for v in values)), any(v.raw_fallback for v in values))
+    return Value(
+        max(v.origin for v in values),
+        any(v.placeholder for v in values),
+        frozenset.union(*(v.lines for v in values)),
+        any(v.raw_fallback for v in values),
+    )
 
 
 @dataclass(frozen=True)
@@ -66,13 +89,13 @@ class Frame:
 def _parts(expr: str, sep: str) -> list[str]:
     start, out = 0, []
     for part in _split_top(strip_code(expr), sep):
-        out.append(expr[start:start + len(part)].strip())
+        out.append(expr[start : start + len(part)].strip())
         start += len(part) + 1
     return out
 
 
 def _assignment(method: MethodDecl, name: str, line: int) -> tuple[int, str] | None:
-    source = "\n".join(method.body.splitlines()[:line - method.start_line + 1])
+    source = "\n".join(method.body.splitlines()[: line - method.start_line + 1])
     masked = strip_code(source)
     name = rf"(?<![\w$.]){re.escape(name)}\b"
     if re.search(rf"{name}\s*(?:[+*/%&|^\-]=|\+\+|--)\s*|(?:\+\+|--)\s*{name}", masked):
@@ -84,7 +107,7 @@ def _assignment(method: MethodDecl, name: str, line: int) -> tuple[int, str] | N
     at = method.start_line + source.count("\n", 0, hit.start())
     if at >= line or not statement_reaches_step(method, at, line):
         return None
-    return at, source[hit.start(1):hit.end(1)].strip()
+    return at, source[hit.start(1) : hit.end(1)].strip()
 
 
 def _field_initializer(ix: CodeIndex, method: MethodDecl, name: str) -> str | None:
@@ -98,8 +121,12 @@ def _field_initializer(ix: CodeIndex, method: MethodDecl, name: str) -> str | No
 
 def _enum(ix: CodeIndex, method: MethodDecl, variable: str, expr: str) -> bool:
     match = re.fullmatch(rf"({_IDENTIFIER})\s*\.\s*valueOf\s*\(.*\)", expr, re.S)
-    return bool(match and method.locals.get(variable) == match[1] and match[1] not in method.locals and
-                any(t.kind == "enum" and t.name == match[1] for t in ix.files[method.file].types))
+    return bool(
+        match
+        and method.locals.get(variable) == match[1]
+        and match[1] not in method.locals
+        and any(t.kind == "enum" and t.name == match[1] for t in ix.files[method.file].types)
+    )
 
 
 def _builder(frame: Frame, name: str, line: int) -> Value:
@@ -126,13 +153,16 @@ def _builder(frame: Frame, name: str, line: int) -> Value:
     sink_line = strip_code(lines[sink_index])
     if len(re.findall(use, sink_line)) != 1:
         return Value()
-    source = prefix[end + 1:]
+    source = prefix[end + 1 :]
     uses = list(re.finditer(use, strip_code(source)))
-    literals = [re.match(rf"\s*\.\s*append\s*\(\s*({_LITERAL})\s*\)\s*;", source[u.end():]) for u in uses]
+    literals = [re.match(rf"\s*\.\s*append\s*\(\s*({_LITERAL})\s*\)\s*;", source[u.end() :]) for u in uses]
     if not all(literals):
         return Value()
-    return Value(Origin.LITERAL, any("?" in item or re.search(r":\w+", item)
-                                     for item in [start[1], *(m[1] for m in literals)]), frozenset({at}))
+    return Value(
+        Origin.LITERAL,
+        any("?" in item or re.search(r":\w+", item) for item in [start[1], *(m[1] for m in literals)]),
+        frozenset({at}),
+    )
 
 
 def _value(ix: CodeIndex, frame: Frame, expr: str, line: int, seen: frozenset = frozenset()) -> Value:
@@ -157,7 +187,7 @@ def _value(ix: CodeIndex, frame: Frame, expr: str, line: int, seen: frozenset = 
             value = trace(rhs, at)
             return replace(value, lines=value.lines | {at})
         # An unmodelled assignment must not inherit the original parameter or field value.
-        prefix = "\n".join(method.body.splitlines()[:line - method.start_line + 1])
+        prefix = "\n".join(method.body.splitlines()[: line - method.start_line + 1])
         if re.search(rf"(?<![\w$.]){re.escape(expr)}\s*(?:[+*/%&|^\-]?=(?!=)|\+\+|--)", strip_code(prefix)):
             return Value()
         index = next((i for i, p in enumerate(method.params) if p.name == expr), None)
@@ -194,11 +224,15 @@ def _value(ix: CodeIndex, frame: Frame, expr: str, line: int, seen: frozenset = 
                 return Value(Origin.MAPPED)
             if name == "getOrDefault" and len(args) == 2:
                 fallback = trace(args[1])
-                return replace(fallback, origin=max(fallback.origin, Origin.MAPPED),
-                               raw_fallback=fallback.origin is Origin.REQUEST)
+                return replace(
+                    fallback, origin=max(fallback.origin, Origin.MAPPED), raw_fallback=fallback.origin is Origin.REQUEST
+                )
 
-    edges = [e for e in ix.callees.get(mkey(method), []) if e.line == line and e.call.name == name
-             and e.call.qualifier == receiver and e.call.arguments == tuple(args)]
+    edges = [
+        e
+        for e in ix.callees.get(mkey(method), [])
+        if e.line == line and e.call.name == name and e.call.qualifier == receiver and e.call.arguments == tuple(args)
+    ]
     # A no-argument provider may stand in for a runtime input in a source snapshot.
     if len(edges) != 1 or not args:
         return Value()
@@ -208,16 +242,27 @@ def _value(ix: CodeIndex, frame: Frame, expr: str, line: int, seen: frozenset = 
     returns = list(re.finditer(r"\breturn\s+([^;]+);", strip_code(body)))
     if not returns:
         return Value()
-    result = _join([trace(body[r.start(1):r.end(1)], callee.start_line + body.count("\n", 0, r.start()),
-                          Frame(callee, frame, edge.call)) for r in returns])
+    result = _join(
+        [
+            trace(
+                body[r.start(1) : r.end(1)],
+                callee.start_line + body.count("\n", 0, r.start()),
+                Frame(callee, frame, edge.call),
+            )
+            for r in returns
+        ]
+    )
     return replace(result, origin=max(Origin.MAPPED, result.origin), lines=frozenset())
 
 
 def _is_query(ix: CodeIndex, method: MethodDecl, call: Call) -> bool:
     receiver = call.qualifier.removeprefix("this.")
     typ = method.locals.get(receiver) or next((f.type for f in ix.type_of(method).fields if f.name == receiver), "")
-    jdbc = typ.rsplit(".", 1)[-1] in _JDBC if typ else (
-        receiver.rsplit(".", 1)[-1] in _JDBC or receiver in {"jdbc", "stmt"})
+    jdbc = (
+        typ.rsplit(".", 1)[-1] in _JDBC
+        if typ
+        else (receiver.rsplit(".", 1)[-1] in _JDBC or receiver in {"jdbc", "stmt"})
+    )
     return call.name in _QUERY and jdbc and not call.is_method_ref
 
 
@@ -232,20 +277,28 @@ def trace_queries(inv: Investigation) -> list[Query]:
         for route in routes:
             frame = Frame(route.hops[0], route=route.entry.label)
             for callee, line in zip(route.hops[1:], route.lines):
-                edges = [e for e in ix.callees.get(mkey(frame.method), []) if e.line == line and
-                         mkey(e.callee) == mkey(callee)]
+                edges = [
+                    e
+                    for e in ix.callees.get(mkey(frame.method), [])
+                    if e.line == line and mkey(e.callee) == mkey(callee)
+                ]
                 frame = Frame(callee, frame, edges[0].call if len(edges) == 1 else None)
             frames.append(frame)
         for call in target.calls:
             if call.line < inv.start or not _is_query(ix, target, call):
                 continue
-            values = [_value(ix, frame, call.arguments[0], call.line) if call.arguments else Value() for frame in frames]
+            values = [
+                _value(ix, frame, call.arguments[0], call.line) if call.arguments else Value() for frame in frames
+            ]
             if call.line > inv.end and not any(inv.start <= n <= inv.end for value in values for n in value.lines):
                 continue
-            bound = bool(call.arguments and len(call.arguments) > 1 and call.name not in {
-                "sql", "prepareStatement", "execute", "executeQuery", "executeUpdate"})
+            bound = bool(
+                call.arguments
+                and len(call.arguments) > 1
+                and call.name not in {"sql", "prepareStatement", "execute", "executeQuery", "executeUpdate"}
+            )
             if call.name == "sql":
-                text = "\n".join(target.body.splitlines()[call.line - target.start_line:]).split(";", 1)[0]
+                text = "\n".join(target.body.splitlines()[call.line - target.start_line :]).split(";", 1)[0]
                 bound = bool(re.search(r"\.\s*params?\s*\(", text))
             for frame, value in zip(frames, values):
                 source = frame

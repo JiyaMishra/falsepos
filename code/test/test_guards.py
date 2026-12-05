@@ -33,15 +33,25 @@ POLICY = """package a;\n@Component class Policy {\n  void requireOwner(String id
 
 
 def test_code_check_before_the_sink_guards_the_route():
-    p = run({"Svc.java": svc("    policy.requireOwner(id);\n    repo.write(id, v);", "  private final Policy policy;\n"),
-             "Policy.java": POLICY})
+    p = run(
+        {
+            "Svc.java": svc("    policy.requireOwner(id);\n    repo.write(id, v);", "  private final Policy policy;\n"),
+            "Policy.java": POLICY,
+        }
+    )
     assert p.status is PathStatus.GUARDED and p.guards[0].name == "Policy.requireOwner"
 
 
 def test_policy_checks_the_same_record_through_a_local_alias():
-    p = run({"Svc.java": svc("    String selected = id;\n    policy.requireOwner(selected);\n    repo.write(id, v);",
-                             "  private final Policy policy;\n"),
-             "Policy.java": POLICY})
+    p = run(
+        {
+            "Svc.java": svc(
+                "    String selected = id;\n    policy.requireOwner(selected);\n    repo.write(id, v);",
+                "  private final Policy policy;\n",
+            ),
+            "Policy.java": POLICY,
+        }
+    )
     assert p.status is PathStatus.GUARDED
     assert "record selected by id" in p.guards[0].reason
 
@@ -58,72 +68,102 @@ class Resolver {
     return user;
   }
 }"""
-    files = {"Api.java": CTRL.format(ann="", verb="go"), "Repo.java": REPO,
-             "Resolver.java": resolver.replace("resolve()", f"{method}()"),
-             "Svc.java": svc(f"    resolver.{method}();\n    repo.write(id, v);", "  private final Resolver resolver;\n")}
+    files = {
+        "Api.java": CTRL.format(ann="", verb="go"),
+        "Repo.java": REPO,
+        "Resolver.java": resolver.replace("resolve()", f"{method}()"),
+        "Svc.java": svc(f"    resolver.{method}();\n    repo.write(id, v);", "  private final Resolver resolver;\n"),
+    }
     inv, ws = investigate(files, "Repo.java", 4)
     result = analyse(ws, inv.finding).verdict
     assert result.label is not VerdictLabel.LIKELY_FALSE_POSITIVE
-    assert not any(g.kind is GuardKind.AUTHORIZATION and g.status is GuardStatus.PRESENT
-                   for p in result.paths for g in p.guards)
+    assert not any(
+        g.kind is GuardKind.AUTHORIZATION and g.status is GuardStatus.PRESENT for p in result.paths for g in p.guards
+    )
 
 
 @pytest.mark.parametrize(("negation", "status"), [("!", PathStatus.GUARDED), ("", PathStatus.UNGUARDED)])
 def test_role_gate_must_deny_when_the_required_role_is_missing(negation, status):
-    policy = f'''package a;
+    policy = f"""package a;
 class Policy {{
   void requireRole() {{
     if ({negation}caller.hasRole("APP_READER")) {{ throw new AccessDeniedException("denied"); }}
   }}
-}}'''
-    p = run({"Svc.java": svc("    policy.requireRole();\n    repo.write(id, v);", "  private final Policy policy;\n"),
-             "Policy.java": policy})
+}}"""
+    p = run(
+        {
+            "Svc.java": svc("    policy.requireRole();\n    repo.write(id, v);", "  private final Policy policy;\n"),
+            "Policy.java": policy,
+        }
+    )
     assert p.status is status
 
 
 def test_policy_on_different_record_does_not_guard_flagged_access():
-    p = run({"Svc.java": svc("    policy.requireOwner(v);\n    repo.write(id, v);", "  private final Policy policy;\n"),
-             "Policy.java": POLICY})
+    p = run(
+        {
+            "Svc.java": svc("    policy.requireOwner(v);\n    repo.write(id, v);", "  private final Policy policy;\n"),
+            "Policy.java": POLICY,
+        }
+    )
     assert p.status is PathStatus.UNGUARDED
     assert p.guards[0].status is GuardStatus.INSUFFICIENT
     assert "flagged access uses id" in p.guards[0].reason
 
 
 def test_policy_follows_selected_record_through_an_intermediate_call():
-    members = ("  private final Policy policy;\n"
-               "  void relay(String checked, String requested) {\n"
-               "    repo.write(requested, checked);\n"
-               "  }\n")
+    members = (
+        "  private final Policy policy;\n"
+        "  void relay(String checked, String requested) {\n"
+        "    repo.write(requested, checked);\n"
+        "  }\n"
+    )
     p = run({"Svc.java": svc("    policy.requireOwner(id);\n    relay(id, v);", members), "Policy.java": POLICY})
     assert p.status is PathStatus.UNGUARDED
     assert "flagged access uses v" in p.guards[0].reason
 
 
 def test_policy_that_ignores_its_record_input_is_unresolved():
-    policy = POLICY.replace('!id.equals("me")', 'false')
-    p = run({"Svc.java": svc("    policy.requireOwner(id);\n    repo.write(id, v);", "  private final Policy policy;\n"),
-             "Policy.java": policy})
+    policy = POLICY.replace('!id.equals("me")', "false")
+    p = run(
+        {
+            "Svc.java": svc("    policy.requireOwner(id);\n    repo.write(id, v);", "  private final Policy policy;\n"),
+            "Policy.java": policy,
+        }
+    )
     assert p.status is PathStatus.UNRESOLVED
     assert "uses its record input" in p.gaps[0]
 
 
 def test_policy_in_a_branch_cannot_cover_access_outside_the_branch():
-    p = run({"Svc.java": svc("    if (v != null) {\n      policy.requireOwner(id);\n    }\n    repo.write(id, v);",
-                             "  private final Policy policy;\n"),
-             "Policy.java": POLICY})
+    p = run(
+        {
+            "Svc.java": svc(
+                "    if (v != null) {\n      policy.requireOwner(id);\n    }\n    repo.write(id, v);",
+                "  private final Policy policy;\n",
+            ),
+            "Policy.java": POLICY,
+        }
+    )
     assert p.status is PathStatus.UNRESOLVED
     assert "every branch" in p.gaps[0]
 
 
 def test_check_after_the_sink_does_not_count():
-    p = run({"Svc.java": svc("    repo.write(id, v);\n    policy.requireOwner(id);", "  private final Policy policy;\n"),
-             "Policy.java": POLICY})
+    p = run(
+        {
+            "Svc.java": svc("    repo.write(id, v);\n    policy.requireOwner(id);", "  private final Policy policy;\n"),
+            "Policy.java": POLICY,
+        }
+    )
     assert p.status is PathStatus.UNGUARDED and p.guards[0].status is GuardStatus.INSUFFICIENT
 
 
 def test_preauthorize_on_the_route():
-    snap = {"Svc.java": svc("    repo.write(id, v);"),
-            "Api.java": CTRL.format(ann='@PreAuthorize("hasRole(\'ADMIN\')") ', verb="go")}
+    snap = {
+        "Svc.java": svc("    repo.write(id, v);"),
+        "Api.java": CTRL.format(ann="@PreAuthorize(\"hasRole('ADMIN')\") ", verb="go"),
+    }
     assert run(snap).status is PathStatus.GUARDED
     assert run(snap, cwe="639").status is PathStatus.UNGUARDED  # role check is not an ownership check
 
@@ -140,27 +180,34 @@ SEC = """package a;
 }}"""
 
 
-@pytest.mark.parametrize("action,cwe,status,kind", [
-    ("hasRole(\"OPS\")", "862", PathStatus.GUARDED, GuardKind.AUTHORIZATION),
-    ("authenticated()", "862", PathStatus.UNGUARDED, GuardKind.AUTHENTICATION),
-    ("authenticated()", "306", PathStatus.GUARDED, GuardKind.AUTHENTICATION),
-    ("permitAll()", "862", PathStatus.UNGUARDED, GuardKind.CONFIGURATION),
-    ("denyAll()", "862", PathStatus.GUARDED, GuardKind.CONFIGURATION),
-    ("access(custom)", "862", PathStatus.UNRESOLVED, GuardKind.AUTHORIZATION),
-])
+@pytest.mark.parametrize(
+    "action,cwe,status,kind",
+    [
+        ('hasRole("OPS")', "862", PathStatus.GUARDED, GuardKind.AUTHORIZATION),
+        ("authenticated()", "862", PathStatus.UNGUARDED, GuardKind.AUTHENTICATION),
+        ("authenticated()", "306", PathStatus.GUARDED, GuardKind.AUTHENTICATION),
+        ("permitAll()", "862", PathStatus.UNGUARDED, GuardKind.CONFIGURATION),
+        ("denyAll()", "862", PathStatus.GUARDED, GuardKind.CONFIGURATION),
+        ("access(custom)", "862", PathStatus.UNRESOLVED, GuardKind.AUTHORIZATION),
+    ],
+)
 def test_http_security_chain(action, cwe, status, kind):
     p = run({"Svc.java": svc("    repo.write(id, v);"), "Sec.java": SEC.format(cond="", action=action)}, cwe=cwe)
     assert p.status is status and p.guards[-1].kind is kind and p.guards[-1].location.file_path == "Sec.java"
 
 
 def test_chains_switched_by_a_property_need_the_profile():
-    files = {"Svc.java": svc("    repo.write(id, v);"),
-             "SecA.java": SEC.format(cond='@ConditionalOnProperty(name = "mode", havingValue = "strict")\n',
-                                     action='hasRole("OPS")').replace("class Sec", "class SecA"),
-             "SecB.java": SEC.format(cond='@ConditionalOnProperty(name = "mode", havingValue = "open")\n',
-                                     action="permitAll()").replace("class Sec", "class SecB"),
-             "src/main/resources/application-prod.yml": "mode: strict\n",
-             "src/main/resources/application-lab.yml": "mode: open\n"}
+    files = {
+        "Svc.java": svc("    repo.write(id, v);"),
+        "SecA.java": SEC.format(
+            cond='@ConditionalOnProperty(name = "mode", havingValue = "strict")\n', action='hasRole("OPS")'
+        ).replace("class Sec", "class SecA"),
+        "SecB.java": SEC.format(
+            cond='@ConditionalOnProperty(name = "mode", havingValue = "open")\n', action="permitAll()"
+        ).replace("class Sec", "class SecB"),
+        "src/main/resources/application-prod.yml": "mode: strict\n",
+        "src/main/resources/application-lab.yml": "mode: open\n",
+    }
     unknown = run(files, profile=None)
     assert unknown.status is PathStatus.UNRESOLVED and "depends on mode" in unknown.gaps[0]
     assert run(files, profile="prod").status is PathStatus.GUARDED
@@ -198,11 +245,17 @@ def test_allowlist_lookup():
     assert p.status is PathStatus.GUARDED and p.guards[0].kind is GuardKind.ALLOWLIST
 
 
-@pytest.mark.parametrize("body,status", [
-    ("    Path p = base.resolve(v).normalize();\n    if (!p.startsWith(base)) throw new SecurityException();\n"
-     "    repo.write(id, p.toString());", PathStatus.GUARDED),
-    ("    Path p = base.resolve(v).normalize();\n    repo.write(id, p.toString());", PathStatus.UNGUARDED),
-])
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        (
+            "    Path p = base.resolve(v).normalize();\n    if (!p.startsWith(base)) throw new SecurityException();\n"
+            "    repo.write(id, p.toString());",
+            PathStatus.GUARDED,
+        ),
+        ("    Path p = base.resolve(v).normalize();\n    repo.write(id, p.toString());", PathStatus.UNGUARDED),
+    ],
+)
 def test_canonicaliser_needs_containment(body, status):
     assert run({"Svc.java": svc(body, "  private final Path base;\n")}, cwe="22").status is status
 
@@ -212,8 +265,13 @@ def test_encoder_known_and_unknown():
     # recorded on the route, but encoding is per field, so FP-SAN-004 (not the route) decides
     assert ok.guards[0].kind is GuardKind.ENCODER and ok.guards[0].status is GuardStatus.PRESENT
     assert ok.status is PathStatus.UNGUARDED
-    missing = run({"Svc.java": "package a;\nimport com.vendor.Clean;\n" + svc(
-        "    repo.write(id, cleaner.sanitize(v));", "  private final Clean cleaner;\n").split("\n", 1)[1]}, cwe="79")
+    missing = run(
+        {
+            "Svc.java": "package a;\nimport com.vendor.Clean;\n"
+            + svc("    repo.write(id, cleaner.sanitize(v));", "  private final Clean cleaner;\n").split("\n", 1)[1]
+        },
+        cwe="79",
+    )
     assert missing.status is PathStatus.UNRESOLVED and missing.guards[0].status is GuardStatus.UNKNOWN
 
 

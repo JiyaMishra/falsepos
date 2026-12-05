@@ -70,8 +70,11 @@ class DirectorySnapshot(Snapshot):
             self.commit, self.branch = data.get("commit"), data.get("branch")
 
     def files(self) -> list[str]:
-        return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*")
-                      if p.is_file() and p.name != "snapshot.json")
+        return sorted(
+            p.relative_to(self.root).as_posix()
+            for p in self.root.rglob("*")
+            if p.is_file() and p.name != "snapshot.json"
+        )
 
     def _load(self, rel: str) -> str | None:
         target = (self.root / rel).resolve()
@@ -91,8 +94,9 @@ class ZipFolderSnapshot(Snapshot):
         self.snapshot_id = PurePosixPath(self.prefix).name
         self._cache: dict[str, str | None] = {}
         with zipfile.ZipFile(zip_path) as z:
-            self._names = sorted(n[len(self.prefix):] for n in z.namelist()
-                                 if n.startswith(self.prefix) and not n.endswith("/"))
+            self._names = sorted(
+                n[len(self.prefix) :] for n in z.namelist() if n.startswith(self.prefix) and not n.endswith("/")
+            )
 
     def files(self) -> list[str]:
         return list(self._names)
@@ -114,9 +118,13 @@ class RepoRegistry:
         if zip_path:
             with zipfile.ZipFile(zip_path) as z:
                 marker = "/03_source_code/"
-                prefixes = sorted({head + marker + tail.split("/")[0]
-                                   for head, _, tail in (n.partition(marker) for n in z.namelist())
-                                   if tail.startswith("CASE-")})
+                prefixes = sorted(
+                    {
+                        head + marker + tail.split("/")[0]
+                        for head, _, tail in (n.partition(marker) for n in z.namelist())
+                        if tail.startswith("CASE-")
+                    }
+                )
             for prefix in prefixes:
                 snap = ZipFolderSnapshot(zip_path, prefix)
                 self._snapshots[snap.snapshot_id] = snap
@@ -170,7 +178,9 @@ def locate(finding: Finding, registry: RepoRegistry, context: int = 3) -> Locati
         return Location(True, True, None, "File found; the scanner gave no line number.", [])
     start, end = finding.line_number, finding.end_line or finding.line_number
     if end > len(all_lines):
-        return Location(True, True, False, f"Lines {start}-{end} are past the end of the file ({len(all_lines)} lines).", [])
+        return Location(
+            True, True, False, f"Lines {start}-{end} are past the end of the file ({len(all_lines)} lines).", []
+        )
     lo, hi = max(1, start - context), min(len(all_lines), end + context)
     lines = [(n, all_lines[n - 1], start <= n <= end) for n in range(lo, hi + 1)]
     return Location(True, True, True, f"Found {finding.file_path}:{start}-{end}.", lines)

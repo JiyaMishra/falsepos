@@ -29,23 +29,33 @@ RELEVANT: dict[str, set[GuardKind]] = {
     "89": {K.ALLOWLIST, K.PARAMETERIZATION},  # a validator (length, emptiness) does not neutralise SQL
     **{c: {K.CANONICALIZER, K.ALLOWLIST} for c in ("22", "23", "73")},
     **{c: {K.SANITIZER} for c in ("79", "80")},  # encoding is per field: FP-SAN-004 decides
-    "601": {K.ALLOWLIST}, "918": {K.ALLOWLIST}, "434": {K.VALIDATOR},
+    "601": {K.ALLOWLIST},
+    "918": {K.ALLOWLIST},
+    "434": {K.VALIDATOR},
     **{c: {K.MASKER} for c in ("532", "312")},
 }
 DEFAULT_RELEVANT = {K.AUTHORIZATION, K.CONFIGURATION}
 
-_DENY_THROW = re.compile(r"\bthrow\s+new\s+(\w*(?:AccessDenied|Forbidden|Unauthori[sz]ed|Authentication|"
-                         r"Authorization|Security|Permission|NotAllowed)\w*)\s*\(")
-_DENY_STATUS = re.compile(r"\b(?:sendError|setStatus)\s*\(\s*(?:HttpServletResponse\.SC_(?:UNAUTHORIZED|FORBIDDEN)|"
-                          r"40[13]|HttpStatus\.(?:UNAUTHORIZED|FORBIDDEN))")
+_DENY_THROW = re.compile(
+    r"\bthrow\s+new\s+(\w*(?:AccessDenied|Forbidden|Unauthori[sz]ed|Authentication|"
+    r"Authorization|Security|Permission|NotAllowed)\w*)\s*\("
+)
+_DENY_STATUS = re.compile(
+    r"\b(?:sendError|setStatus)\s*\(\s*(?:HttpServletResponse\.SC_(?:UNAUTHORIZED|FORBIDDEN)|"
+    r"40[13]|HttpStatus\.(?:UNAUTHORIZED|FORBIDDEN))"
+)
 _ANY_THROW = re.compile(r"\bthrow\s+new\s+(\w+)\s*\(")
-_CHECK_NAME = re.compile(r"^(require|assert|check|verify|authori[sz]e|ensure|can|is(?:Allowed|Permitted|Authori[sz]ed))",
-                         re.I)
-_ENCODER_NAME = re.compile(r"^(escape|encode|sanitize|sanitise|htmlEscape|for(?:Html|JavaScript|Uri|Xml)\w*|clean)",
-                           re.I)
+_CHECK_NAME = re.compile(
+    r"^(require|assert|check|verify|authori[sz]e|ensure|can|is(?:Allowed|Permitted|Authori[sz]ed))", re.I
+)
+_ENCODER_NAME = re.compile(
+    r"^(escape|encode|sanitize|sanitise|htmlEscape|for(?:Html|JavaScript|Uri|Xml)\w*|clean)", re.I
+)
 _CANON_NAME = {"normalize", "toRealPath", "getCanonicalPath", "getCanonicalFile"}
-_CONST_COLLECTION = re.compile(r"\b(?:Set|Map|List|EnumSet|ImmutableSet|ImmutableMap)\s*\.\s*(?:of|copyOf|ofEntries)\b"
-                               r"|\bnew\s+(?:Hash|Tree|Linked)?(?:Set|Map)\b|\bArrays\.asList\b")
+_CONST_COLLECTION = re.compile(
+    r"\b(?:Set|Map|List|EnumSet|ImmutableSet|ImmutableMap)\s*\.\s*(?:of|copyOf|ofEntries)\b"
+    r"|\bnew\s+(?:Hash|Tree|Linked)?(?:Set|Map)\b|\bArrays\.asList\b"
+)
 _LOOKUP = re.compile(r"\b(\w+)\s*\.\s*(contains|containsKey|get|getOrDefault)\s*\(")
 
 
@@ -83,10 +93,16 @@ def _body_lines(m: MethodDecl, upto: int) -> list[tuple[int, str]]:
 # ---------------------------------------------------------------------- code on the route
 
 
-def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: str | None,
-               is_target: bool = False, gap_limit: int | None = None,
-               next_hop: MethodDecl | None = None,
-               resource_scope: ResourceScope | None = None) -> tuple[list[GuardResult], list[str]]:
+def hop_guards(
+    ix: CodeIndex,
+    hop: MethodDecl,
+    next_line: int,
+    cwe: str | None,
+    is_target: bool = False,
+    gap_limit: int | None = None,
+    next_hop: MethodDecl | None = None,
+    resource_scope: ResourceScope | None = None,
+) -> tuple[list[GuardResult], list[str]]:
     """Guards in `hop` that run before line `next_line` (the call to the next hop, or the flagged line).
 
     Calls on the same line as the next hop count as "before" (they are its arguments), except
@@ -104,26 +120,50 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: str | None,
                 if status is GuardStatus.PRESENT and not statement_reaches_step(hop, e.line, next_line):
                     status = GuardStatus.UNKNOWN
                     evidence = f"Could not show that {e.callee.qualified} runs on every branch reaching this step."
-            reason = evidence if status is not GuardStatus.PRESENT else (
-                f"{hop.qualified} calls {e.callee.qualified} before the next step; {why}. {evidence}".strip()
+            reason = (
+                evidence
+                if status is not GuardStatus.PRESENT
+                else (f"{hop.qualified} calls {e.callee.qualified} before the next step; {why}. {evidence}".strip())
             )
-            identity_only = (e.callee.name.lower().startswith(("resolve", "current"))
-                             and ".getAuthentication()" in e.callee.body
-                             and not re.search(r"\b(?:hasRole|hasAuthority|isMemberOf)\s*\(", e.callee.body))
-            guards.append(GuardResult(name=e.callee.qualified,
-                                      kind=K.AUTHENTICATION if identity_only else K.AUTHORIZATION,
-                                      status=status, location=_loc(hop, e.line), reason=reason))
+            identity_only = (
+                e.callee.name.lower().startswith(("resolve", "current"))
+                and ".getAuthentication()" in e.callee.body
+                and not re.search(r"\b(?:hasRole|hasAuthority|isMemberOf)\s*\(", e.callee.body)
+            )
+            guards.append(
+                GuardResult(
+                    name=e.callee.qualified,
+                    kind=K.AUTHENTICATION if identity_only else K.AUTHORIZATION,
+                    status=status,
+                    location=_loc(hop, e.line),
+                    reason=reason,
+                )
+            )
         elif why and e.line > next_line:
-            guards.append(GuardResult(name=e.callee.qualified, kind=K.AUTHORIZATION, status=GuardStatus.INSUFFICIENT,
-                                      location=_loc(hop, e.line),
-                                      reason=f"{hop.qualified} calls {e.callee.qualified} only after line {next_line}, "
-                                             f"so the check runs after the protected step."))
-        elif e.line <= next_line and re.match(r"^(validate|verify|check|require|ensure)", e.callee.name, re.I) \
-                and _ANY_THROW.search(e.callee.body):
-            guards.append(GuardResult(name=e.callee.qualified, kind=K.VALIDATOR, status=GuardStatus.PRESENT,
-                                      location=_loc(hop, e.line),
-                                      reason=f"{e.callee.qualified} rejects bad input with "
-                                             f"{_ANY_THROW.search(e.callee.body).group(1)}."))
+            guards.append(
+                GuardResult(
+                    name=e.callee.qualified,
+                    kind=K.AUTHORIZATION,
+                    status=GuardStatus.INSUFFICIENT,
+                    location=_loc(hop, e.line),
+                    reason=f"{hop.qualified} calls {e.callee.qualified} only after line {next_line}, "
+                    f"so the check runs after the protected step.",
+                )
+            )
+        elif (
+            e.line <= next_line
+            and re.match(r"^(validate|verify|check|require|ensure)", e.callee.name, re.I)
+            and _ANY_THROW.search(e.callee.body)
+        ):
+            guards.append(
+                GuardResult(
+                    name=e.callee.qualified,
+                    kind=K.VALIDATOR,
+                    status=GuardStatus.PRESENT,
+                    location=_loc(hop, e.line),
+                    reason=f"{e.callee.qualified} rejects bad input with {_ANY_THROW.search(e.callee.body).group(1)}.",
+                )
+            )
     gap_limit = gap_limit or next_line
     for (line, name), gap in sorted(unresolved.items()):
         if line > gap_limit or (is_target and line >= gap_limit):
@@ -131,27 +171,47 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: str | None,
         gaps.append(str(gap))
         kind = K.AUTHORIZATION if _CHECK_NAME.match(name) else K.ENCODER if _ENCODER_NAME.match(name) else None
         if kind:
-            guards.append(GuardResult(name=f"{gap.symbol}.{name}", kind=kind, status=GuardStatus.UNKNOWN,
-                                      location=_loc(hop, line),
-                                      reason=f"{hop.qualified} calls {name}() on {gap.symbol}, which is not in the "
-                                             f"snapshot; whether it protects this step cannot be checked."))
+            guards.append(
+                GuardResult(
+                    name=f"{gap.symbol}.{name}",
+                    kind=kind,
+                    status=GuardStatus.UNKNOWN,
+                    location=_loc(hop, line),
+                    reason=f"{hop.qualified} calls {name}() on {gap.symbol}, which is not in the "
+                    f"snapshot; whether it protects this step cannot be checked.",
+                )
+            )
     for c in hop.calls:
         if c.line > next_line or (c.line, c.name) in unresolved:
             continue
         if _ENCODER_NAME.match(c.name):
-            guards.append(GuardResult(name=f"{c.qualifier or hop.class_name}.{c.name}", kind=K.ENCODER,
-                                      status=GuardStatus.PRESENT, location=_loc(hop, c.line),
-                                      reason=f"{hop.qualified} encodes the value with {c.name}() at line {c.line}."))
+            guards.append(
+                GuardResult(
+                    name=f"{c.qualifier or hop.class_name}.{c.name}",
+                    kind=K.ENCODER,
+                    status=GuardStatus.PRESENT,
+                    location=_loc(hop, c.line),
+                    reason=f"{hop.qualified} encodes the value with {c.name}() at line {c.line}.",
+                )
+            )
     lines = _body_lines(hop, next_line)
     canon = next(((n, t) for n, t in lines if any(f".{c}(" in t for c in _CANON_NAME)), None)
     if canon:
         contained = next(((n, t) for n, t in lines if n >= canon[0] and ".startsWith(" in t), None)
-        guards.append(GuardResult(
-            name=f"{hop.qualified} path check", kind=K.CANONICALIZER,
-            status=GuardStatus.PRESENT if contained else GuardStatus.INSUFFICIENT, location=_loc(hop, canon[0]),
-            reason=(f"The path is normalised (line {canon[0]}) and checked to stay inside the base folder "
-                    f"(line {contained[0]})." if contained else
-                    f"The path is normalised at line {canon[0]} but never checked to stay inside a base folder.")))
+        guards.append(
+            GuardResult(
+                name=f"{hop.qualified} path check",
+                kind=K.CANONICALIZER,
+                status=GuardStatus.PRESENT if contained else GuardStatus.INSUFFICIENT,
+                location=_loc(hop, canon[0]),
+                reason=(
+                    f"The path is normalised (line {canon[0]}) and checked to stay inside the base folder "
+                    f"(line {contained[0]})."
+                    if contained
+                    else f"The path is normalised at line {canon[0]} but never checked to stay inside a base folder."
+                ),
+            )
+        )
     # A helper whose output is handed to the next step (resolver, mapper) protects that step when the
     # helper itself normalises the path and checks containment (HIST-003 shape: "its only caller passes
     # the resolver's output").
@@ -162,25 +222,42 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: str | None,
             if e.line <= next_line and feeds_next(hop, e.line, next_line):
                 why = canon_contained(ix, e.callee)
                 if why:
-                    guards.append(GuardResult(name=f"{e.callee.qualified} path check", kind=K.CANONICALIZER,
-                                              status=GuardStatus.PRESENT, location=_loc(hop, e.line),
-                                              reason=f"{hop.qualified} passes on the output of {e.callee.qualified}, "
-                                                     f"which {why}."))
+                    guards.append(
+                        GuardResult(
+                            name=f"{e.callee.qualified} path check",
+                            kind=K.CANONICALIZER,
+                            status=GuardStatus.PRESENT,
+                            location=_loc(hop, e.line),
+                            reason=f"{hop.qualified} passes on the output of {e.callee.qualified}, which {why}.",
+                        )
+                    )
                     break
     consts = {f.name: f for f in ix.type_of(hop).fields if f.initializer and _CONST_COLLECTION.search(f.initializer)}
     for e in ix.callees.get(mkey(hop), []):
         if e.line <= next_line and allowlist_in(ix, e.callee):
-            guards.append(GuardResult(name=e.callee.qualified, kind=K.ALLOWLIST, status=GuardStatus.PRESENT,
-                                      location=_loc(hop, e.line),
-                                      reason=f"{hop.qualified} passes the value through {e.callee.qualified}, which "
-                                             f"{allowlist_in(ix, e.callee)}."))
+            guards.append(
+                GuardResult(
+                    name=e.callee.qualified,
+                    kind=K.ALLOWLIST,
+                    status=GuardStatus.PRESENT,
+                    location=_loc(hop, e.line),
+                    reason=f"{hop.qualified} passes the value through {e.callee.qualified}, which "
+                    f"{allowlist_in(ix, e.callee)}.",
+                )
+            )
     for n, t in lines:
         for m in _LOOKUP.finditer(t):
             if m.group(1) in consts:
-                guards.append(GuardResult(name=f"{hop.class_name}.{m.group(1)}", kind=K.ALLOWLIST,
-                                          status=GuardStatus.PRESENT, location=_loc(hop, n),
-                                          reason=f"The value is looked up in the fixed list {m.group(1)} "
-                                                 f"(declared at line {consts[m.group(1)].line}) before use."))
+                guards.append(
+                    GuardResult(
+                        name=f"{hop.class_name}.{m.group(1)}",
+                        kind=K.ALLOWLIST,
+                        status=GuardStatus.PRESENT,
+                        location=_loc(hop, n),
+                        reason=f"The value is looked up in the fixed list {m.group(1)} "
+                        f"(declared at line {consts[m.group(1)].line}) before use.",
+                    )
+                )
                 break
     return guards, gaps
 
@@ -230,14 +307,23 @@ def annotation_guards(ix: CodeIndex, hop: MethodDecl, cwe: str | None) -> list[G
         elif "isAuthenticated" in args or "isFullyAuthenticated" in args:
             status, kind, why = GuardStatus.PRESENT, K.AUTHENTICATION, "requires a signed-in user only"
         elif str(cwe) == "639" and "#" not in args and "@" not in args:
-            status, kind, why = GuardStatus.INSUFFICIENT, K.AUTHORIZATION, ("checks a role, not whether the caller "
-                                                                            "owns the requested object")
+            status, kind, why = (
+                GuardStatus.INSUFFICIENT,
+                K.AUTHORIZATION,
+                ("checks a role, not whether the caller owns the requested object"),
+            )
         else:
             status, kind, why = GuardStatus.PRESENT, K.AUTHORIZATION, f"requires {a.args.strip() or 'a role'}"
         where = hop.file if a in hop.annotations else ix.type_file.get(owner.name, hop.file)
-        out.append(GuardResult(name=f"@{a.name}({a.args.strip()})", kind=kind, status=status,
-                               location=CodeLocation(file_path=where, start_line=a.line, symbol=hop.qualified),
-                               reason=f"@{a.name} on {hop.qualified if a in hop.annotations else owner.name} {why}."))
+        out.append(
+            GuardResult(
+                name=f"@{a.name}({a.args.strip()})",
+                kind=kind,
+                status=status,
+                location=CodeLocation(file_path=where, start_line=a.line, symbol=hop.qualified),
+                reason=f"@{a.name} on {hop.qualified if a in hop.annotations else owner.name} {why}.",
+            )
+        )
     return out
 
 
@@ -309,11 +395,21 @@ def security_chains(ix: CodeIndex) -> list[Chain]:
             for r in _RULE.finditer(m.body):
                 args = r.group(2)
                 verb = re.search(r"HttpMethod\.(\w+)", args)
-                matchers.append(Matcher(verb.group(1) if verb else None,
-                                        None if r.group(1) == "anyRequest" else _quoted(args), r.group(3),
-                                        r.group(4), ln(r.start())))
-            flags = {f.name: (_quoted(a.args) or ["?"])[0].strip("${}").split(":")[0]
-                      for f in t.fields for a in f.annotations if a.name == "Value"}
+                matchers.append(
+                    Matcher(
+                        verb.group(1) if verb else None,
+                        None if r.group(1) == "anyRequest" else _quoted(args),
+                        r.group(3),
+                        r.group(4),
+                        ln(r.start()),
+                    )
+                )
+            flags = {
+                f.name: (_quoted(a.args) or ["?"])[0].strip("${}").split(":")[0]
+                for f in t.fields
+                for a in f.annotations
+                if a.name == "Value"
+            }
             for blk in re.finditer(r"\bif\s*\(\s*(!?)\s*(\w+)\s*\)\s*\{", m.body):
                 end, depth = blk.end(), 1
                 while depth and end < len(m.body):
@@ -347,9 +443,12 @@ def filter_registrations(ix: CodeIndex) -> list[FilterReg]:
                 registered.add(t.name)
     for fi in ix.files.values():
         for t in fi.types:
-            if t.name not in registered and any(a.name == "Component" for a in t.annotations) and \
-                    set(t.extends) & {"OncePerRequestFilter", "GenericFilterBean", "Filter"} | \
-                    set(t.implements) & {"Filter"}:
+            if (
+                t.name not in registered
+                and any(a.name == "Component" for a in t.annotations)
+                and set(t.extends) & {"OncePerRequestFilter", "GenericFilterBean", "Filter"}
+                | set(t.implements) & {"Filter"}
+            ):
                 out.append(FilterReg(t, None, fi.path, t.start_line))
     return out
 
@@ -389,8 +488,9 @@ def _flag_on(mt: Matcher, artifacts, profile: str | None) -> bool | None:
     return not on if expr.startswith("!") else on
 
 
-def _matcher_for(c: Chain, verb: str | None, path: str, artifacts=None, profile: str | None = None,
-                 unsure: list | None = None) -> Matcher | None:
+def _matcher_for(
+    c: Chain, verb: str | None, path: str, artifacts=None, profile: str | None = None, unsure: list | None = None
+) -> Matcher | None:
     for mt in c.matchers:
         if mt.http_method and verb and mt.http_method != verb:
             continue
@@ -407,36 +507,60 @@ def _matcher_for(c: Chain, verb: str | None, path: str, artifacts=None, profile:
 
 def _matcher_guard(c: Chain, mt: Matcher, cwe: str | None, route: str) -> tuple[GuardResult | None, str]:
     loc = CodeLocation(file_path=c.method.file, start_line=mt.line, symbol=c.method.qualified)
-    rule = f"{'anyRequest()' if mt.patterns is None else 'requestMatchers(' + ', '.join(mt.patterns) + ')'}" \
-           f".{mt.action}({mt.arg})"
+    rule = (
+        f"{'anyRequest()' if mt.patterns is None else 'requestMatchers(' + ', '.join(mt.patterns) + ')'}"
+        f".{mt.action}({mt.arg})"
+    )
     where = f"{c.method.qualified} line {mt.line}: {rule}"
     a = mt.action
     if a == "denyAll":
-        return GuardResult(name=rule, kind=K.CONFIGURATION, status=GuardStatus.PRESENT, location=loc,
-                           reason=f"{where} blocks {route} for everyone."), "deny"
+        return GuardResult(
+            name=rule,
+            kind=K.CONFIGURATION,
+            status=GuardStatus.PRESENT,
+            location=loc,
+            reason=f"{where} blocks {route} for everyone.",
+        ), "deny"
     if a == "permitAll":
-        return GuardResult(name=rule, kind=K.CONFIGURATION, status=GuardStatus.ABSENT, location=loc,
-                           reason=f"{where} lets anyone call {route}, signed in or not."), "permit"
+        return GuardResult(
+            name=rule,
+            kind=K.CONFIGURATION,
+            status=GuardStatus.ABSENT,
+            location=loc,
+            reason=f"{where} lets anyone call {route}, signed in or not.",
+        ), "permit"
     if a in ("authenticated", "fullyAuthenticated"):
         authz = str(cwe) in AUTHZ_CWES or cwe is None
-        return GuardResult(name=rule, kind=K.AUTHENTICATION,
-                           status=GuardStatus.INSUFFICIENT if authz else GuardStatus.PRESENT, location=loc,
-                           reason=f"{where} requires a signed-in user" +
-                                  ("; any signed-in user passes, so it does not limit who may do this." if authz
-                                   else ".")), "auth"
+        return GuardResult(
+            name=rule,
+            kind=K.AUTHENTICATION,
+            status=GuardStatus.INSUFFICIENT if authz else GuardStatus.PRESENT,
+            location=loc,
+            reason=f"{where} requires a signed-in user"
+            + ("; any signed-in user passes, so it does not limit who may do this." if authz else "."),
+        ), "auth"
     if a.startswith("has"):
         weak = str(cwe) == "639"
-        return GuardResult(name=rule, kind=K.AUTHORIZATION, status=GuardStatus.INSUFFICIENT if weak
-                           else GuardStatus.PRESENT, location=loc,
-                           reason=f"{where} requires {mt.arg or a} for {route}" +
-                                  ("; a role check does not stop access to another user's object." if weak
-                                   else ".")), "role"
-    return GuardResult(name=rule, kind=K.AUTHORIZATION, status=GuardStatus.UNKNOWN, location=loc,
-                       reason=f"{where} uses a custom rule whose outcome cannot be read from the code."), "conditional"
+        return GuardResult(
+            name=rule,
+            kind=K.AUTHORIZATION,
+            status=GuardStatus.INSUFFICIENT if weak else GuardStatus.PRESENT,
+            location=loc,
+            reason=f"{where} requires {mt.arg or a} for {route}"
+            + ("; a role check does not stop access to another user's object." if weak else "."),
+        ), "role"
+    return GuardResult(
+        name=rule,
+        kind=K.AUTHORIZATION,
+        status=GuardStatus.UNKNOWN,
+        location=loc,
+        reason=f"{where} uses a custom rule whose outcome cannot be read from the code.",
+    ), "conditional"
 
 
-def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=None,
-                 profile: str | None = None) -> RouteFacts:
+def route_guards(
+    ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=None, profile: str | None = None
+) -> RouteFacts:
     facts = RouteFacts()
     if not entry.route:
         return facts
@@ -446,21 +570,30 @@ def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=No
     live = [c for c, on in active if on]
     unsure = [c for c, on in active if on is None]
     if unsure:
-        outcomes = {(_matcher_for(c, entry.http_method, entry.route) or Matcher(None, None, "none", "", 0)).action
-                    for c in [*live, *unsure]}
+        outcomes = {
+            (_matcher_for(c, entry.http_method, entry.route) or Matcher(None, None, "none", "", 0)).action
+            for c in [*live, *unsure]
+        }
         names = sorted({f"{c.condition[1]}" for c in unsure})
         if len(outcomes) > 1:
-            facts.conditional = (f"Which security chain protects {route} depends on {', '.join(names)}, "
-                                 f"which is not known for profile {profile or '(unknown)'}.")
+            facts.conditional = (
+                f"Which security chain protects {route} depends on {', '.join(names)}, "
+                f"which is not known for profile {profile or '(unknown)'}."
+            )
             facts.gaps.append(facts.conditional)
             for c in unsure:
                 mt = _matcher_for(c, entry.http_method, entry.route)
                 if mt:
                     g, _ = _matcher_guard(c, mt, cwe, route)
-                    facts.guards.append(g.model_copy(update={
-                        "status": GuardStatus.UNKNOWN,
-                        "reason": f"Only applies when {c.condition[1]} = {c.condition[2]} "
-                                  f"(line {c.condition_line}): {g.reason}"}))
+                    facts.guards.append(
+                        g.model_copy(
+                            update={
+                                "status": GuardStatus.UNKNOWN,
+                                "reason": f"Only applies when {c.condition[1]} = {c.condition[2]} "
+                                f"(line {c.condition_line}): {g.reason}",
+                            }
+                        )
+                    )
             return facts
         live = live or unsure
     for c in live[:1]:  # Spring uses the first matching chain
@@ -469,8 +602,10 @@ def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=No
         if maybe:
             alt = maybe[0]
             g_alt, _ = _matcher_guard(c, alt, cwe, route)
-            facts.conditional = (f"Whether {alt.action}() applies to {route} (line {alt.line}) depends on "
-                                 f"{alt.when[1]}, which has no value for profile {profile or '(unknown)'}.")
+            facts.conditional = (
+                f"Whether {alt.action}() applies to {route} (line {alt.line}) depends on "
+                f"{alt.when[1]}, which has no value for profile {profile or '(unknown)'}."
+            )
             facts.gaps.append(facts.conditional)
             facts.guards.append(g_alt.model_copy(update={"status": GuardStatus.UNKNOWN, "reason": facts.conditional}))
         if not mt:
@@ -488,13 +623,17 @@ def route_guards(ix: CodeIndex, entry: EntryPoint, cwe: str | None, artifacts=No
         why = denies_access(ix, do) if do else None
         if why:
             authz = str(cwe) in AUTHZ_CWES or cwe is None
-            facts.guards.append(GuardResult(
-                name=reg.filter_type.name, kind=K.AUTHENTICATION,
-                status=GuardStatus.INSUFFICIENT if authz else GuardStatus.PRESENT,
-                location=CodeLocation(file_path=reg.file, start_line=reg.line, symbol=reg.filter_type.name),
-                reason=f"Filter {reg.filter_type.name} runs for {route} "
-                       f"({', '.join(reg.patterns) if reg.patterns else 'every request'}); {why}" +
-                       ("; it checks who is calling, not what they may do." if authz else ".")))
+            facts.guards.append(
+                GuardResult(
+                    name=reg.filter_type.name,
+                    kind=K.AUTHENTICATION,
+                    status=GuardStatus.INSUFFICIENT if authz else GuardStatus.PRESENT,
+                    location=CodeLocation(file_path=reg.file, start_line=reg.line, symbol=reg.filter_type.name),
+                    reason=f"Filter {reg.filter_type.name} runs for {route} "
+                    f"({', '.join(reg.patterns) if reg.patterns else 'every request'}); {why}"
+                    + ("; it checks who is calling, not what they may do." if authz else "."),
+                )
+            )
     return facts
 
 

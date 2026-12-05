@@ -95,7 +95,7 @@ def _rows_from_json(text: str) -> list[dict[str, Any]]:
     elif isinstance(data, dict):
         data = [data]
     if not isinstance(data, list) or not all(isinstance(r, dict) for r in data):
-        raise ValueError("JSON must be a finding object, a list of them, or {\"findings\": [...]}")
+        raise ValueError('JSON must be a finding object, a list of them, or {"findings": [...]}')
     return data
 
 

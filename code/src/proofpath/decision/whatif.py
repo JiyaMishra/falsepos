@@ -41,9 +41,16 @@ class OverlayRegistry:
 
 def _summary(a) -> dict:
     v = a.verdict
-    return {"label": v.label.value, "fp_confidence": v.fp_confidence.total, "reference": v.reference.total,
-            "why": v.why, "what_would_change": v.what_would_change, "proof": v.proof, "seal": v.seal,
-            "routes": [{"entry_point": p.entry_point, "status": p.status.value} for p in v.paths]}
+    return {
+        "label": v.label.value,
+        "fp_confidence": v.fp_confidence.total,
+        "reference": v.reference.total,
+        "why": v.why,
+        "what_would_change": v.what_would_change,
+        "proof": v.proof,
+        "seal": v.seal,
+        "routes": [{"entry_point": p.entry_point, "status": p.status.value} for p in v.paths],
+    }
 
 
 def what_if(ws: Workspace, finding, before, path: str, content: str) -> dict:
@@ -59,9 +66,14 @@ def what_if(ws: Workspace, finding, before, path: str, content: str) -> dict:
     trial = Workspace(OverlayRegistry(ws.registry, OverlaySnapshot(base, path, content)), ws.inventory, ws.catalogue)
     after = analyse(trial, finding)
     b, a = _summary(before), _summary(after)
-    return {"path": path, "before": b, "after": a, "flipped": b["label"] != a["label"],
-            "seconds": round(time.perf_counter() - t0, 3),
-            "note": "In-memory trial only: the code snapshot on disk is unchanged and this result is not saved."}
+    return {
+        "path": path,
+        "before": b,
+        "after": a,
+        "flipped": b["label"] != a["label"],
+        "seconds": round(time.perf_counter() - t0, 3),
+        "note": "In-memory trial only: the code snapshot on disk is unchanged and this result is not saved.",
+    }
 
 
 def suggest(ws: Workspace, before) -> dict | None:
@@ -71,13 +83,21 @@ def suggest(ws: Workspace, before) -> dict | None:
     guarded = [p for p in v.paths if p.status.value == "GUARDED"]
     if not open_ or not guarded or inv.snapshot is None:
         return None
-    guard = next((g for p in guarded for g in p.guards if g.status.value == "PRESENT" and g.location
-                  and g.location.start_line), None)
+    guard = next(
+        (g for p in guarded for g in p.guards if g.status.value == "PRESENT" and g.location and g.location.start_line),
+        None,
+    )
     if guard is None:
         return None
     gtext = inv.snapshot.read(guard.location.file_path).splitlines()[guard.location.start_line - 1].strip()
-    hop = next((s for s in open_[0].steps[-2::-1] if s.location and s.location.file_path.endswith(".java")
-                and s.location.start_line), None)
+    hop = next(
+        (
+            s
+            for s in open_[0].steps[-2::-1]
+            if s.location and s.location.file_path.endswith(".java") and s.location.start_line
+        ),
+        None,
+    )
     if hop is None:
         return None
     file = hop.location.file_path
@@ -88,9 +108,15 @@ def suggest(ws: Workspace, before) -> dict | None:
     i = hop.location.start_line - 1  # the call that leads on to the flagged code: put the check just before it
     if i >= len(lines):
         return None
-    indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+    indent = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
     new = [*lines[:i], indent + gtext, *lines[i:]]
-    return {"path": file, "content": "\n".join(new) + "\n", "inserted_line": i + 1, "inserted": gtext,
-            "route": open_[0].entry_point, "copied_from": f"{guard.location.file_path}:{guard.location.start_line}",
-            "explanation": f"Copies the check '{gtext}' from a protected route into {hop.symbol}, "
-                           f"the unprotected route's last step before the flagged code."}
+    return {
+        "path": file,
+        "content": "\n".join(new) + "\n",
+        "inserted_line": i + 1,
+        "inserted": gtext,
+        "route": open_[0].entry_point,
+        "copied_from": f"{guard.location.file_path}:{guard.location.start_line}",
+        "explanation": f"Copies the check '{gtext}' from a protected route into {hop.symbol}, "
+        f"the unprotected route's last step before the flagged code.",
+    }

@@ -12,15 +12,64 @@ from pathlib import Path
 
 from proofpath.analysis.repos import Snapshot, UnsafePathError
 
-ALLOWED_SUFFIXES = {".java", ".xml", ".yml", ".yaml", ".properties", ".gradle", ".kts", ".json", ".toml", ".conf", ".md", ".txt", ".sql"}
+ALLOWED_SUFFIXES = {
+    ".java",
+    ".xml",
+    ".yml",
+    ".yaml",
+    ".properties",
+    ".gradle",
+    ".kts",
+    ".json",
+    ".toml",
+    ".conf",
+    ".md",
+    ".txt",
+    ".sql",
+}
 ALLOWED_NAMES = {"pom.xml", "build.gradle", "settings.gradle", "gradle.properties", "snapshot.json"}
-SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "target", "build", "out", ".gradle", ".idea", ".vscode", "venv", ".venv", "__pycache__", "dist"}
-SECRET_NAMES = re.compile(r"^(\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|.*\.(pem|key|p12|pfx|jks|keystore)|credentials?(\..*)?|\.netrc|\.npmrc|\.pypirc)$", re.I)
+SKIP_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "target",
+    "build",
+    "out",
+    ".gradle",
+    ".idea",
+    ".vscode",
+    "venv",
+    ".venv",
+    "__pycache__",
+    "dist",
+}
+SECRET_NAMES = re.compile(
+    r"^(\.env(\..*)?|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|.*\.(pem|key|p12|pfx|jks|keystore)|credentials?(\..*)?|\.netrc|\.npmrc|\.pypirc)$",
+    re.I,
+)
 MAX_FILE_BYTES = 1_000_000
 MAX_FILES = 20_000
 
 _HOME = Path.home().resolve()
-BLOCKED_ROOTS = [Path(p) for p in ("/", "/etc", "/var", "/usr", "/bin", "/sbin", "/System", "/Library", "/private", "/dev", "/proc", "/sys", "/root")]
+BLOCKED_ROOTS = [
+    Path(p)
+    for p in (
+        "/",
+        "/etc",
+        "/var",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/System",
+        "/Library",
+        "/private",
+        "/dev",
+        "/proc",
+        "/sys",
+        "/root",
+    )
+]
 BLOCKED_UNDER_HOME = [".ssh", ".aws", ".gnupg", ".config", ".kube", ".docker", "Library"]
 
 
@@ -40,7 +89,11 @@ def validate_local_root(path: str) -> Path:
     if root in BLOCKED_ROOTS or root == _HOME or root == _HOME.parent:
         raise UnsafePathError(f"{root} is too broad; choose the project folder itself")
     for blocked in BLOCKED_ROOTS:
-        if blocked != Path("/") and root.is_relative_to(blocked) and not str(root).startswith(("/var/folders", "/private/var/folders", "/private/tmp", "/tmp")):
+        if (
+            blocked != Path("/")
+            and root.is_relative_to(blocked)
+            and not str(root).startswith(("/var/folders", "/private/var/folders", "/private/tmp", "/tmp"))
+        ):
             raise UnsafePathError(f"{root} is a system folder and cannot be read")
     for name in BLOCKED_UNDER_HOME:
         if root.is_relative_to(_HOME / name):
@@ -126,6 +179,13 @@ class LocalFolderSnapshot(Snapshot):
             return None
 
     def summary(self) -> dict:
-        return {"snapshot_id": self.snapshot_id, "path": str(self.root), "files": len(self._files),
-                "java_files": sum(f.endswith(".java") for f in self._files), "commit": self.commit, "branch": self.branch,
-                "skipped": self.skipped, "truncated": self.truncated}
+        return {
+            "snapshot_id": self.snapshot_id,
+            "path": str(self.root),
+            "files": len(self._files),
+            "java_files": sum(f.endswith(".java") for f in self._files),
+            "commit": self.commit,
+            "branch": self.branch,
+            "skipped": self.skipped,
+            "truncated": self.truncated,
+        }

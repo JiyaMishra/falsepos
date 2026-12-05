@@ -126,10 +126,29 @@ class FileIndex:
 # --------------------------------------------------------------------------- lexical helpers
 
 LAMBDA_PARAM = "<lambda>"  # lambda parameters have no declared type
-_KEYWORDS = {"if", "for", "while", "switch", "catch", "synchronized", "return", "throw", "new", "super", "this",
-             "else", "do", "try", "case", "assert", "yield"}
-_MODIFIERS = re.compile(r"\b(public|private|protected|static|final|abstract|synchronized|native|transient|"
-                        r"volatile|default|sealed|non-sealed|strictfp)\b")
+_KEYWORDS = {
+    "if",
+    "for",
+    "while",
+    "switch",
+    "catch",
+    "synchronized",
+    "return",
+    "throw",
+    "new",
+    "super",
+    "this",
+    "else",
+    "do",
+    "try",
+    "case",
+    "assert",
+    "yield",
+}
+_MODIFIERS = re.compile(
+    r"\b(public|private|protected|static|final|abstract|synchronized|native|transient|"
+    r"volatile|default|sealed|non-sealed|strictfp)\b"
+)
 _ANNOT = re.compile(r"@([\w.]+)")
 
 
@@ -220,7 +239,7 @@ def _take_annotations(stripped: str, original: str, base: int, src: str) -> tupl
                 if depth == 0:
                     break
                 k += 1
-            args = original[j + 1:k].strip()
+            args = original[j + 1 : k].strip()
             j = k + 1
         anns.append(Annotation(name, args, _line_of(src, base + i + len(m.group(0)) - len(m.group(0).lstrip()))))
         i = j
@@ -231,7 +250,7 @@ def _parse_params(stripped: str, original: str, base: int, src: str) -> list[Par
     for raw in _split_top(stripped):
         start = stripped.index(raw, offset)
         offset = start + len(raw)
-        anns, k = _take_annotations(raw, original[start:start + len(raw)], base + start, src)
+        anns, k = _take_annotations(raw, original[start : start + len(raw)], base + start, src)
         rest = _MODIFIERS.sub(" ", raw[k:]).strip()
         m = re.match(r"(.+?)\s*(?:\.\.\.)?\s+([\w$]+)$", rest, re.S)
         if m:
@@ -245,7 +264,7 @@ def _base_type(t: str) -> str:
     parts = t.split(".")
     if len(parts) > 1 and parts[0][:1].islower():  # fully qualified: keep the package, drop nested names
         k = next((i for i, p in enumerate(parts) if p[:1].isupper()), len(parts) - 1)
-        return ".".join(parts[:k + 1])
+        return ".".join(parts[: k + 1])
     return next((p for p in parts if p[:1].isupper()), parts[-1])
 
 
@@ -278,19 +297,29 @@ def _scan_types(src: str, s: str, lo: int, hi: int, out: list[TypeDecl]) -> None
 def _parse_type(src: str, s: str, h0: int, brace: int, end: int, m: re.Match, out: list[TypeDecl]) -> None:
     header = s[h0:brace]
     anns, k = _take_annotations(header, src[h0:brace], h0, src)
-    tail = header[m.end():]
-    extends = re.findall(r"[\w$.]+", re.search(r"\bextends\s+([^{]*?)(?:\bimplements\b|$)", tail).group(1)) \
-        if re.search(r"\bextends\b", tail) else []
+    tail = header[m.end() :]
+    extends = (
+        re.findall(r"[\w$.]+", re.search(r"\bextends\s+([^{]*?)(?:\bimplements\b|$)", tail).group(1))
+        if re.search(r"\bextends\b", tail)
+        else []
+    )
     implements = re.findall(r"[\w$.]+", tail.split("implements", 1)[1]) if "implements" in tail else []
     extends = [_base_type(e) for e in extends if e not in ("extends",)]
     implements = [_base_type(e) for e in implements if not e[0].islower() or "." in e]
-    t = TypeDecl(m.group(2), m.group(1), anns, extends, implements,
-                 _line_of(src, h0 + k + (len(header[k:]) - len(header[k:].lstrip()))), _line_of(src, end))
+    t = TypeDecl(
+        m.group(2),
+        m.group(1),
+        anns,
+        extends,
+        implements,
+        _line_of(src, h0 + k + (len(header[k:]) - len(header[k:].lstrip()))),
+        _line_of(src, end),
+    )
     if t.kind == "record":
         comp = re.search(r"\(([^)]*)\)", tail, re.S)
         if comp:
             off = h0 + m.end() + comp.start(1)
-            for p in _parse_params(comp.group(1), src[off:off + len(comp.group(1))], off, src):
+            for p in _parse_params(comp.group(1), src[off : off + len(comp.group(1))], off, src):
                 t.fields.append(FieldDecl(p.type, p.name, _line_of(src, off), p.annotations))
     out.append(t)
     _scan_members(src, s, brace + 1, end, t, out)
@@ -357,17 +386,29 @@ def _add_member(src: str, s: str, h0: int, h1: int, end: int, t: TypeDecl, block
             return
         p_open = s.find("(", rest_off)
         p_close = _close_paren(s, p_open)
-        params = _parse_params(s[p_open + 1:p_close], src[p_open + 1:p_close], p_open + 1, src)
+        params = _parse_params(s[p_open + 1 : p_close], src[p_open + 1 : p_close], p_open + 1, src)
         start_off = h0 + len(header) - len(header.lstrip())
-        t.methods.append(MethodDecl(name, t.name, params, anns, start_line, decl_line, _line_of(src, end),
-                                    is_ctor, body=src[start_off:end + 1], offset=start_off))
+        t.methods.append(
+            MethodDecl(
+                name,
+                t.name,
+                params,
+                anns,
+                start_line,
+                decl_line,
+                _line_of(src, end),
+                is_ctor,
+                body=src[start_off : end + 1],
+                offset=start_off,
+            )
+        )
     elif not block:
         m = _FIELD.match(rest.strip())
         if m:
             init = None
             if m.group(3) is not None:
                 eq_abs = s.find("=", rest_off)
-                init = src[eq_abs + 1:h1].strip()
+                init = src[eq_abs + 1 : h1].strip()
             t.fields.append(FieldDecl(re.sub(r"\s+", "", m.group(1)), m.group(2), decl_line, anns, init))
 
 
@@ -386,7 +427,9 @@ def _close_paren(s: str, open_idx: int) -> int:
 _CALL = re.compile(r"(?<![\w$@])([A-Za-z_$][\w$]*)\s*\(")
 _MREF = re.compile(r"([\w$.]+)\s*::\s*([\w$]+)")
 _NEW = re.compile(r"\bnew\s+([\w$.]+)\s*(?:<[^>]*>)?\s*[({]")
-_LOCAL = re.compile(r"(?<![\w$.])([A-Z][\w$]*(?:\.[A-Z][\w$]*)*(?:<[^;=(){}]*?>)?(?:\[\])*)\s+([a-z_$][\w$]*)\s*(?==|;|:)")
+_LOCAL = re.compile(
+    r"(?<![\w$.])([A-Z][\w$]*(?:\.[A-Z][\w$]*)*(?:<[^;=(){}]*?>)?(?:\[\])*)\s+([a-z_$][\w$]*)\s*(?==|;|:)"
+)
 _VAR = re.compile(r"\bvar\s+([a-z_$][\w$]*)\s*=\s*new\s+([\w$.]+)")
 _LAMBDA = re.compile(r"(?:\(\s*([\w$\s,]*)\)|(?<![\w$.])([a-z_$][\w$]*))\s*->")
 _INSTANCEOF = re.compile(r"\binstanceof\s+(?:final\s+)?([\w$.<>]+)\s+([a-z_$][\w$]*)")
@@ -407,15 +450,15 @@ def _qualifier(s: str, idx: int) -> str:
     end = j + 1
     while j >= 0 and (s[j].isalnum() or s[j] in "_$."):
         j -= 1
-    qual = re.sub(r"\s+", "", s[j + 1:end])
+    qual = re.sub(r"\s+", "", s[j + 1 : end])
     return qual if qual and not qual[0].isdigit() else "<expr>"
 
 
 def _regex_calls(src: str, s: str, m: MethodDecl, body_off: int) -> None:
-    body = s[body_off:body_off + len(m.body)]
+    body = s[body_off : body_off + len(m.body)]
     for mt in _CALL.finditer(body):
         name = mt.group(1)
-        before = body[:mt.start()].rstrip()
+        before = body[: mt.start()].rstrip()
         if name in _KEYWORDS or before.endswith("new") or re.search(r"\bnew\s+[\w$.]*$", before):
             continue
         if (  # the declaration itself
@@ -431,11 +474,12 @@ def _regex_calls(src: str, s: str, m: MethodDecl, body_off: int) -> None:
             start = opening + 1
             parts = []
             for segment in _split_top(body[start:closing]):
-                parts.append(m.body[start:start + len(segment)].strip())
+                parts.append(m.body[start : start + len(segment)].strip())
                 start += len(segment) + 1
             arguments = tuple(parts)
-        m.calls.append(Call(_qualifier(body, mt.start()), name, _line_of(src, body_off + mt.start()),
-                            arguments=arguments))
+        m.calls.append(
+            Call(_qualifier(body, mt.start()), name, _line_of(src, body_off + mt.start()), arguments=arguments)
+        )
     for mt in _MREF.finditer(body):
         m.calls.append(Call(mt.group(1), mt.group(2), _line_of(src, body_off + mt.start()), is_method_ref=True))
     # A line-based graph cannot distinguish repeated invocations on the same line.
@@ -461,7 +505,7 @@ def _regex_calls(src: str, s: str, m: MethodDecl, body_off: int) -> None:
 
 
 def _news(src: str, s: str, m: MethodDecl, body_off: int) -> None:
-    body = s[body_off:body_off + len(m.body)]
+    body = s[body_off : body_off + len(m.body)]
     m.news = [(_base_type(mt.group(1)), _line_of(src, body_off + mt.start())) for mt in _NEW.finditer(body)]
 
 
@@ -493,8 +537,11 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
         for member in list(cls.methods) + list(getattr(cls, "constructors", []) or []):
             line = member.position.line if member.position else None
             cands = by_name.get((cls.name, member.name), [])
-            target = by_line.get((cls.name, line)) or next(
-                (c for c in cands if line and c.start_line <= line <= c.end_line), None) or (cands[0] if len(cands) == 1 else None)
+            target = (
+                by_line.get((cls.name, line))
+                or next((c for c in cands if line and c.start_line <= line <= c.end_line), None)
+                or (cands[0] if len(cands) == 1 else None)
+            )
             if target is None:
                 continue
             lexical_calls = {(c.line, c.name, c.qualifier, c.is_method_ref): c.arguments for c in target.calls}
@@ -515,12 +562,18 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
                     target.calls.append(Call("this", sels[0].member, line_s))
             for _, node in member.filter(javalang.tree.MethodReference):
                 exp = node.expression
-                qual = "this" if isinstance(exp, javalang.tree.This) else (
-                    getattr(exp, "member", None) or getattr(exp, "name", None) or "<expr>")
+                qual = (
+                    "this"
+                    if isinstance(exp, javalang.tree.This)
+                    else (getattr(exp, "member", None) or getattr(exp, "name", None) or "<expr>")
+                )
                 if getattr(exp, "qualifier", None):
                     qual = f"{exp.qualifier}.{qual}"
-                line_r = node.position.line if getattr(node, "position", None) else _find_line(
-                    target, rf"::\s*{re.escape(node.method.member)}\b")
+                line_r = (
+                    node.position.line
+                    if getattr(node, "position", None)
+                    else _find_line(target, rf"::\s*{re.escape(node.method.member)}\b")
+                )
                 target.calls.append(Call(qual, node.method.member, line_r, is_method_ref=True))
             for _, node in member.filter(javalang.tree.LocalVariableDeclaration):
                 for d in node.declarators:
@@ -535,9 +588,14 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
             for call in target.calls:
                 call.arguments = lexical_calls.get((call.line, call.name, call.qualifier, call.is_method_ref))
             known = {(c.name, c.line) for c in target.calls if c.qualifier != "<expr>"}
-            target.calls = sorted({(c.line, c.name, c.qualifier, c.is_method_ref): c for c in target.calls
-                                   if not (c.qualifier == "<expr>" and (c.name, c.line) in known)}.values(),
-                                  key=lambda c: (c.line, c.name, c.qualifier))
+            target.calls = sorted(
+                {
+                    (c.line, c.name, c.qualifier, c.is_method_ref): c
+                    for c in target.calls
+                    if not (c.qualifier == "<expr>" and (c.name, c.line) in known)
+                }.values(),
+                key=lambda c: (c.line, c.name, c.qualifier),
+            )
 
 
 # --------------------------------------------------------------------------- entry

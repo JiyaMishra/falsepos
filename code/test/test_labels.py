@@ -1,11 +1,14 @@
 """Plan task 2.6: train/test labels for team-made findings."""
 
-
 from proofpath.core.models import RuleFamily, VerdictLabel
 from proofpath.core.schemas import PROVENANCE, load_labels
 
 REQUIRED_PATTERNS = {f.value for f in RuleFamily} | {
-    "UNGUARDED_SECOND_ROUTE", "CONTRADICTORY_EVIDENCE", "INSUFFICIENT_EVIDENCE", "VALID_DEFECT", "DUPLICATE",
+    "UNGUARDED_SECOND_ROUTE",
+    "CONTRADICTORY_EVIDENCE",
+    "INSUFFICIENT_EVIDENCE",
+    "VALID_DEFECT",
+    "DUPLICATE",
 }
 
 

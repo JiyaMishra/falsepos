@@ -153,8 +153,12 @@ def parse_pom(path: str, text: str) -> list[Dependency]:
         return None
 
     # Preserve source offsets while excluding managed dependencies and plugin dependencies.
-    text = re.sub(r"<!--.*?-->|<(dependencyManagement|build|reporting)\b[^>]*>.*?</\1\s*>",
-                  lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
+    text = re.sub(
+        r"<!--.*?-->|<(dependencyManagement|build|reporting)\b[^>]*>.*?</\1\s*>",
+        lambda m: re.sub(r"[^\n]", " ", m[0]),
+        text,
+        flags=re.S,
+    )
     profiles = [(p.start(), p.end()) for p in re.finditer(r"<profiles\b[^>]*>.*?</profiles\s*>", text, re.S)]
     out = []
     for block in re.finditer(r"<dependency>(.*?)</dependency>", text, re.S):
@@ -169,22 +173,43 @@ def parse_pom(path: str, text: str) -> list[Dependency]:
         scope = tag("scope") or "compile"
         if scope != "test" and any(start < block.start() < end for start, end in profiles):
             scope = "unknown"
-        out.append(Dependency(tag("groupId") or "", artifact, resolve(expression) if expression else version,
-                              scope, path, line, expression))
+        out.append(
+            Dependency(
+                tag("groupId") or "",
+                artifact,
+                resolve(expression) if expression else version,
+                scope,
+                path,
+                line,
+                expression,
+            )
+        )
     return out
 
 
 def parse_gradle(path: str, text: str) -> list[Dependency]:
-    scopes = {"testImplementation": "test", "testRuntimeOnly": "test", "testCompileOnly": "test",
-              "runtimeOnly": "runtime", "compileOnly": "provided", "annotationProcessor": "provided",
-              "implementation": "compile", "api": "compile", "compile": "compile", "runtime": "runtime"}
+    scopes = {
+        "testImplementation": "test",
+        "testRuntimeOnly": "test",
+        "testCompileOnly": "test",
+        "runtimeOnly": "runtime",
+        "compileOnly": "provided",
+        "annotationProcessor": "provided",
+        "implementation": "compile",
+        "api": "compile",
+        "compile": "compile",
+        "runtime": "runtime",
+    }
     out = []
     for m in _GRADLE.finditer(text):
         conf = m.group(1)
         if conf in ("id", "plugins", "version", "group"):
             continue
-        out.append(Dependency(m.group(2), m.group(3), m.group(4), scopes.get(conf, "unknown"), path,
-                              _line_at(text, m.start(2))))
+        out.append(
+            Dependency(
+                m.group(2), m.group(3), m.group(4), scopes.get(conf, "unknown"), path, _line_at(text, m.start(2))
+            )
+        )
     return out
 
 
@@ -199,8 +224,9 @@ def _gradle_locks(path: str, text: str) -> dict[tuple[str, str], list[tuple[Depe
         confs = {c.strip() for c in configurations.split(",")}
         scope = "runtime" if "runtimeClasspath" in confs else "compile"
         if confs & {"compileClasspath", "runtimeClasspath"}:
-            locks.setdefault((group, artifact), []).append((Dependency(group, artifact, version, scope, path, line),
-                                                           confs))
+            locks.setdefault((group, artifact), []).append(
+                (Dependency(group, artifact, version, scope, path, line), confs)
+            )
     return locks
 
 
@@ -230,13 +256,19 @@ def parse_package_json(path: str, text: str) -> list[Dependency]:
     for section, scope in (("dependencies", "compile"), ("devDependencies", "test"), ("peerDependencies", "provided")):
         for name, ver in (data.get(section) or {}).items():
             m = re.search(rf'"{re.escape(name)}"\s*:', text)
-            out.append(Dependency("", name, re.sub(r"^[\^~=v]", "", ver), scope, path,
-                                  _line_at(text, m.start()) if m else 0))
+            out.append(
+                Dependency("", name, re.sub(r"^[\^~=v]", "", ver), scope, path, _line_at(text, m.start()) if m else 0)
+            )
     return out
 
 
-PARSERS = {"pom.xml": parse_pom, "build.gradle": parse_gradle, "build.gradle.kts": parse_gradle,
-           "requirements.txt": parse_requirements, "package.json": parse_package_json}
+PARSERS = {
+    "pom.xml": parse_pom,
+    "build.gradle": parse_gradle,
+    "build.gradle.kts": parse_gradle,
+    "requirements.txt": parse_requirements,
+    "package.json": parse_package_json,
+}
 
 
 # ---------------------------------------------------------------------- snapshot scan
@@ -251,7 +283,7 @@ class Artifacts:
 
     def config_value(self, key: str, profile: str = "default") -> tuple[str, str, int] | None:
         """Value of `key` for a profile (profile file wins over default): (value, file, line)."""
-        for wanted in ([profile, "default"] if profile != "default" else ["default"]):
+        for wanted in [profile, "default"] if profile != "default" else ["default"]:
             for c in self.configs:
                 if c.profile == wanted and key in c.values:
                     value, line = c.values[key]
@@ -271,7 +303,8 @@ def scan_artifacts(snapshot: Snapshot) -> Artifacts:
                 text = snapshot.read(path) or ""
                 deps = PARSERS[name](path, text)
                 if name in GRADLE_BUILDS and re.search(
-                        r"\blockAllConfigurations\s*\(\s*\)", re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)):
+                    r"\blockAllConfigurations\s*\(\s*\)", re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+                ):
                     lock = str(PurePosixPath(path).with_name("gradle.lockfile"))
                     if lock in files:
                         deps = _with_gradle_locks(deps, lock, snapshot.read(lock) or "")
@@ -333,8 +366,9 @@ def _compare_declared(d: Dependency, version: str) -> VersionCheck:
     width = max(len(declared_order), len(affected_order))
     padded_declared = declared_order + (0,) * (width - len(declared_order))
     padded_affected = affected_order + (0,) * (width - len(affected_order))
-    return VersionCheck("DIFFERENT", version, d, f"{detail}. The scanner reported {version}.",
-                        padded_declared > padded_affected)
+    return VersionCheck(
+        "DIFFERENT", version, d, f"{detail}. The scanner reported {version}.", padded_declared > padded_affected
+    )
 
 
 def compare_version(affected: str | None, deps: list[Dependency]) -> VersionCheck:
@@ -344,10 +378,19 @@ def compare_version(affected: str | None, deps: list[Dependency]) -> VersionChec
     _, artifact, version = parsed
     hits = matching_dependencies(parsed, deps)
     if not hits:
-        return VersionCheck("NOT_DECLARED", version, None,
-                            f"{artifact} is not declared in any manifest in the snapshot.")
+        return VersionCheck(
+            "NOT_DECLARED", version, None, f"{artifact} is not declared in any manifest in the snapshot."
+        )
     hits = [d for d in hits if d.scope != "test"] or hits
     checks = [_compare_declared(d, version) for d in hits]
     # An affected production entry or an unresolved candidate takes priority over a newer declaration.
-    return min(checks, key=lambda c: (not (c.status == "MATCH" and c.declared.production),
-                                     c.status != "UNKNOWN", c.newer, c.declared.file, c.declared.line))
+    return min(
+        checks,
+        key=lambda c: (
+            not (c.status == "MATCH" and c.declared.production),
+            c.status != "UNKNOWN",
+            c.newer,
+            c.declared.file,
+            c.declared.line,
+        ),
+    )

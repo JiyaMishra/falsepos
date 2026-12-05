@@ -35,7 +35,9 @@ class ZipUploadSnapshot(Snapshot):
         if not NAME_RE.fullmatch(snapshot_id or ""):
             raise BadArchiveError("The name may only use letters, numbers, dots, dashes and underscores.")
         if len(data) > MAX_ZIP_BYTES:
-            raise BadArchiveError(f"The zip is too large (limit {MAX_ZIP_BYTES // 1_000_000} MB). Remove build folders and try again.")
+            raise BadArchiveError(
+                f"The zip is too large (limit {MAX_ZIP_BYTES // 1_000_000} MB). Remove build folders and try again."
+            )
         self.snapshot_id = snapshot_id
         self.commit = self.branch = None
         self.skipped = {"secret_like": 0, "too_large": 0, "other_type": 0}
@@ -61,7 +63,7 @@ class ZipUploadSnapshot(Snapshot):
         tops = {n.split("/")[0] for n in names if "/" in n}
         strip = (tops.pop() + "/") if len(tops) == 1 and all("/" in n for n in names) else ""
         for info, name in zip(infos, names):
-            rel = posixpath.normpath(name[len(strip):]) if strip else posixpath.normpath(name)
+            rel = posixpath.normpath(name[len(strip) :]) if strip else posixpath.normpath(name)
             parts = rel.split("/")
             base = parts[-1]
             if any(p in SKIP_DIRS for p in parts[:-1]):
@@ -90,5 +92,10 @@ class ZipUploadSnapshot(Snapshot):
         return self._text.get(rel)
 
     def summary(self) -> dict:
-        return {"snapshot_id": self.snapshot_id, "files": len(self._text), "java_files": sum(f.endswith(".java") for f in self._text),
-                "skipped": self.skipped, "truncated": self.truncated}
+        return {
+            "snapshot_id": self.snapshot_id,
+            "files": len(self._text),
+            "java_files": sum(f.endswith(".java") for f in self._text),
+            "skipped": self.skipped,
+            "truncated": self.truncated,
+        }

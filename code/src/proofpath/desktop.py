@@ -39,6 +39,7 @@ class FolderPicker:
 
     def pick_folder(self) -> str | None:
         import webview
+
         result = self.window.create_file_dialog(webview.FOLDER_DIALOG)
         return result[0] if result else None
 
@@ -60,8 +61,10 @@ def main() -> None:
     try:
         import webview
     except ImportError:
-        print(f"pywebview is not installed, so opening your browser instead: {url}\n"
-              "For a real app window run:  pip install -r code/requirements-desktop.txt")
+        print(
+            f"pywebview is not installed, so opening your browser instead: {url}\n"
+            "For a real app window run:  pip install -r code/requirements-desktop.txt"
+        )
         webbrowser.open(url)
         try:
             while thread.is_alive():

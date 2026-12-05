@@ -73,8 +73,18 @@ def load_inventory(path: Path = DATA_DIR / "inventory.json") -> InventoryFile:
 # --------------------------------------------------------------------------- findings dump
 
 CANONICAL_FIELDS = (
-    "finding_id", "application_id", "component_id", "scan_type", "cwe", "title", "severity",
-    "scanner_confidence", "description", "file_path", "line_number", "affected_version",
+    "finding_id",
+    "application_id",
+    "component_id",
+    "scan_type",
+    "cwe",
+    "title",
+    "severity",
+    "scanner_confidence",
+    "description",
+    "file_path",
+    "line_number",
+    "affected_version",
     "remediation_guidance",
 )
 EXTRA_FIELDS = ("end_line", "repository_name", "branch", "commit", "scanner_rule_id", "category", "data_source")

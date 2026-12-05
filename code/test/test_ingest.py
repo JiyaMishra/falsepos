@@ -19,7 +19,9 @@ def test_all_20_official_findings_load_with_mapping():
     assert f.snapshot_id == "CASE-006" and f.source is FindingSource.OFFICIAL
     assert f.severity.value == "HIGH" and f.branch == "training/candidate-06"
     # Official data has no app id, component, scan type, version or remediation: flagged, not invented.
-    assert {"application_id", "component_id", "scan_type", "affected_version", "remediation_guidance"} <= set(f.missing_fields)
+    assert {"application_id", "component_id", "scan_type", "affected_version", "remediation_guidance"} <= set(
+        f.missing_fields
+    )
     assert f.application_id is None
 
 
@@ -28,18 +30,26 @@ def test_team_dump_loads_in_both_formats_and_flags_duplicates(name):
     res = load_file(DATA_DIR / name)
     assert res.errors == [] and len(res.findings) == 52
     dups = {f.finding_id: f.duplicate_of for f in res.findings if f.duplicate_of}
-    assert dups == {"T35-FLT-016": "T35-FLT-004", "T35-FLT-017": "T35-FLT-001", "T35-TIX-018": "T35-TIX-001",
-                    "T35-TIX-019": "T35-TIX-009", "T35-TIX-020": "T35-TIX-006", "T35-LAB-013": "T35-LAB-002"}
+    assert dups == {
+        "T35-FLT-016": "T35-FLT-004",
+        "T35-FLT-017": "T35-FLT-001",
+        "T35-TIX-018": "T35-TIX-001",
+        "T35-TIX-019": "T35-TIX-009",
+        "T35-TIX-020": "T35-TIX-006",
+        "T35-LAB-013": "T35-LAB-002",
+    }
 
 
 def test_malformed_rows_get_clear_errors_and_good_rows_still_load():
-    csv_text = ("finding_id,cwe,severity,line_number,file_path\n"
-                "A-1,CWE-89,High,10,X.java\n"
-                ",CWE-89,High,10,X.java\n"
-                "A-3,sql,High,10,X.java\n"
-                "A-4,CWE-79,Huge,10,X.java\n"
-                "A-5,CWE-79,Low,ten,X.java\n"
-                "A-1,CWE-22,Low,3,Y.java\n")
+    csv_text = (
+        "finding_id,cwe,severity,line_number,file_path\n"
+        "A-1,CWE-89,High,10,X.java\n"
+        ",CWE-89,High,10,X.java\n"
+        "A-3,sql,High,10,X.java\n"
+        "A-4,CWE-79,Huge,10,X.java\n"
+        "A-5,CWE-79,Low,ten,X.java\n"
+        "A-1,CWE-22,Low,3,Y.java\n"
+    )
     res = load_text(csv_text, "dump.csv")
     assert [f.finding_id for f in res.findings] == ["A-1"]
     msgs = {e.row: str(e) for e in res.errors}

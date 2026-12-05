@@ -27,9 +27,18 @@ from proofpath.decision.history import HistoryMatch
 # Weaknesses decided by rule evidence (config, manifest, literal, logged object), not by route guards.
 PATHLESS_CWES = {"798", "259", "321", "1395", "1104", "937", "209", "215", "489", "200", "532", "312", "434"}
 # Disqualifiers that mark missing knowledge rather than evidence that the finding is real.
-UNCERTAIN = {"profile_unknown", "property_unset", "managed_elsewhere", "transitive_possible", "unresolved_callers",
-             "unknown_sanitizer", "guard_implementation_missing", "conditional_rule", "public_library_api",
-             "concatenation_in_sql"}
+UNCERTAIN = {
+    "profile_unknown",
+    "property_unset",
+    "managed_elsewhere",
+    "transitive_possible",
+    "unresolved_callers",
+    "unknown_sanitizer",
+    "guard_implementation_missing",
+    "conditional_rule",
+    "public_library_api",
+    "concatenation_in_sql",
+}
 # A contradiction that another rule's clean match explains (e.g. concatenating an allowlisted column).
 EXPLAINED_BY = {"concatenation_in_sql": "FP-SAN-001"}
 GUARD_STRENGTH = {GuardStatus.PRESENT: 1.0, GuardStatus.INSUFFICIENT: 0.3, GuardStatus.UNKNOWN: 0.2}
@@ -73,17 +82,36 @@ class Signals:
         return [r for r in self.rules if r.requirements_met and (r.matched or r.rule_id not in self.generic_rules)]
 
     def live_contradictions(self, r: RuleResult) -> list:
-        explained = {ref for ref, rid in EXPLAINED_BY.items()
-                     if any(x.rule_id == rid and x.matched and not x.contradictions for x in self.rules)}
+        explained = {
+            ref
+            for ref, rid in EXPLAINED_BY.items()
+            if any(x.rule_id == rid and x.matched and not x.contradictions for x in self.rules)
+        }
         return [c for c in r.contradictions if c.rule_ref not in explained]
 
     def affected_production_version(self) -> Evidence | None:
-        return next((c for r in self.rules if r.rule_id == "FP-DEP-001"
-                     for c in r.contradictions if c.rule_ref == "version_matches"), None)
+        return next(
+            (
+                c
+                for r in self.rules
+                if r.rule_id == "FP-DEP-001"
+                for c in r.contradictions
+                if c.rule_ref == "version_matches"
+            ),
+            None,
+        )
 
     def request_value_in_sql(self) -> Evidence | None:
-        return next((c for r in self.rules if r.rule_id == "FP-SAN-002"
-                     for c in r.contradictions if c.rule_ref == "request_value_in_sql"), None)
+        return next(
+            (
+                c
+                for r in self.rules
+                if r.rule_id == "FP-SAN-002"
+                for c in r.contradictions
+                if c.rule_ref == "request_value_in_sql"
+            ),
+            None,
+        )
 
     def sink_protected(self) -> bool:
         return any(self.clean(r) for r in self.rules if r.family is RuleFamily.SANITIZED_INPUT) or self.not_deployed()
@@ -93,8 +121,9 @@ class Signals:
         return any(self.clean(r) for r in self.rules if r.rule_id == "FP-CONF-001")
 
     def proven_unreachable(self) -> bool:
-        return not self.paths and any(self.clean(r) for r in self.rules
-                                      if r.family in (RuleFamily.DEAD_CODE, RuleFamily.TEST_ONLY))
+        return not self.paths and any(
+            self.clean(r) for r in self.rules if r.family in (RuleFamily.DEAD_CODE, RuleFamily.TEST_ONLY)
+        )
 
     def best_rule(self) -> RuleResult | None:
         scored = [(self.rule_value(r), r.rule_id, r) for r in self.rules if self.in_play(r)]
@@ -138,14 +167,26 @@ class Signals:
 
 def _factor(spec, value: float, why: str) -> ScoreFactor:
     value = round(max(0.0, min(1.0, value)), 4)
-    return ScoreFactor(key=spec.key, label=spec.label, weight=spec.weight, value=value,
-                       contribution=round(spec.weight * value, 2), explanation=why)
+    return ScoreFactor(
+        key=spec.key,
+        label=spec.label,
+        weight=spec.weight,
+        value=value,
+        contribution=round(spec.weight * value, 2),
+        explanation=why,
+    )
 
 
 def _penalty(key: str, spec, count: int, why: str) -> ScoreFactor:
     pts = max(spec.cap, spec.per_item * count)
-    return ScoreFactor(key=key, label=spec.label, weight=abs(spec.cap), value=min(1.0, count and pts / spec.cap),
-                       contribution=round(pts, 2), explanation=why)
+    return ScoreFactor(
+        key=key,
+        label=spec.label,
+        weight=abs(spec.cap),
+        value=min(1.0, count and pts / spec.cap),
+        contribution=round(pts, 2),
+        explanation=why,
+    )
 
 
 def fp_confidence(s: Signals, cfg: FpConfig) -> ScoreBreakdown:
@@ -155,41 +196,91 @@ def fp_confidence(s: Signals, cfg: FpConfig) -> ScoreBreakdown:
     guarded = [p for p in s.paths if p.status is PathStatus.GUARDED]
     if s.pathless:
         v = 1.0 if best and s.clean(best) else 0.0
-        cov = _factor(spec["path_coverage"], v, "Routes do not decide this kind of weakness; the rule evidence does: "
-                      + (f"{best.rule_id} matched with no contradiction." if v else "no rule matched cleanly."))
+        cov = _factor(
+            spec["path_coverage"],
+            v,
+            "Routes do not decide this kind of weakness; the rule evidence does: "
+            + (f"{best.rule_id} matched with no contradiction." if v else "no rule matched cleanly."),
+        )
         strength = (best.strength if best else 0.0) * (0.5 if best and best.contradictions else 1.0)
-        gs = _factor(spec["guard_strength"], strength, f"{round(strength * 100)}% of the required evidence for the "
-                     f"strongest rule was found" + (" (with contradictions)." if best and best.contradictions else "."))
+        gs = _factor(
+            spec["guard_strength"],
+            strength,
+            f"{round(strength * 100)}% of the required evidence for the "
+            f"strongest rule was found" + (" (with contradictions)." if best and best.contradictions else "."),
+        )
     elif n and s.sink_protected():
-        r = next(r for r in s.rules if s.clean(r) and (r.family is RuleFamily.SANITIZED_INPUT or
-                                                       r.rule_id == "FP-CONF-001"))
-        cov = _factor(spec["path_coverage"], 1.0, f"The component is not loaded in the deployed profile ({r.rule_id}), "
-                      f"so none of its {n} route(s) exist there." if s.not_deployed() else
-                      f"The protection is at the flagged code itself ({r.rule_id}), so it covers all {n} route(s).")
+        r = next(
+            r for r in s.rules if s.clean(r) and (r.family is RuleFamily.SANITIZED_INPUT or r.rule_id == "FP-CONF-001")
+        )
+        cov = _factor(
+            spec["path_coverage"],
+            1.0,
+            f"The component is not loaded in the deployed profile ({r.rule_id}), "
+            f"so none of its {n} route(s) exist there."
+            if s.not_deployed()
+            else f"The protection is at the flagged code itself ({r.rule_id}), so it covers all {n} route(s).",
+        )
         gs = _factor(spec["guard_strength"], r.strength, f"{r.rule_id} found all its required evidence.")
     elif n:
-        cov = _factor(spec["path_coverage"], len(guarded) / n, f"{len(guarded)} of {n} route(s) pass a protection "
-                      f"that addresses this weakness.")
-        per = [1.0 if p.status is PathStatus.GUARDED else
-               min(0.3, max((GUARD_STRENGTH.get(g.status, 0.0) for g in p.guards), default=0.0)) for p in s.paths]
-        gs = _factor(spec["guard_strength"], sum(per) / n, "Average strength of the best protection on each route "
-                     "(full check 100%, partial 30%, unreadable 20%, none 0%).")
+        cov = _factor(
+            spec["path_coverage"],
+            len(guarded) / n,
+            f"{len(guarded)} of {n} route(s) pass a protection that addresses this weakness.",
+        )
+        per = [
+            1.0
+            if p.status is PathStatus.GUARDED
+            else min(0.3, max((GUARD_STRENGTH.get(g.status, 0.0) for g in p.guards), default=0.0))
+            for p in s.paths
+        ]
+        gs = _factor(
+            spec["guard_strength"],
+            sum(per) / n,
+            "Average strength of the best protection on each route "
+            "(full check 100%, partial 30%, unreadable 20%, none 0%).",
+        )
     else:
         v = 1.0 if s.proven_unreachable() else 0.0
-        cov = _factor(spec["path_coverage"], v, "No route reaches the flagged code, and a rule proves it." if v else
-                      "No route was found, but nothing proves the code is unreachable.")
-        gs = _factor(spec["guard_strength"], v, "Unreachable code needs no protection." if v else
-                     "No protection can be credited without a route.")
+        cov = _factor(
+            spec["path_coverage"],
+            v,
+            "No route reaches the flagged code, and a rule proves it."
+            if v
+            else "No route was found, but nothing proves the code is unreachable.",
+        )
+        gs = _factor(
+            spec["guard_strength"],
+            v,
+            "Unreachable code needs no protection." if v else "No protection can be credited without a route.",
+        )
     rv = s.rule_value(best) if best else 0.0
-    rs = _factor(spec["rule_support"], rv, f"{best.rule_id} ({best.title}): " + (
-        "all required evidence found." if best.matched else f"{round(best.strength * 100)}% of required evidence found.")
-        if best else "No catalogue rule found its required evidence.")
+    rs = _factor(
+        spec["rule_support"],
+        rv,
+        f"{best.rule_id} ({best.title}): "
+        + (
+            "all required evidence found."
+            if best.matched
+            else f"{round(best.strength * 100)}% of required evidence found."
+        )
+        if best
+        else "No catalogue rule found its required evidence.",
+    )
     lim = 0.0
-    if not s.pathless and n and len(guarded) == n and all(
+    if (
+        not s.pathless
+        and n
+        and len(guarded) == n
+        and all(
             all(g.location and g.location.symbol not in s.targets for g in p.guards if g.status is GuardStatus.PRESENT)
-            for p in guarded):
-        lim, why = 1.0, "The protection sits outside the flagged method; a scanner that checks one method at a time " \
-                        "cannot see it."
+            for p in guarded
+        )
+    ):
+        lim, why = (
+            1.0,
+            "The protection sits outside the flagged method; a scanner that checks one method at a time cannot see it.",
+        )
     elif s.proven_unreachable():
         lim, why = 1.0, "The scanner does not check whether the code can be reached."
     elif s.pathless and best and s.clean(best) and any(e.role.value == "CONFIGURATION" for e in best.evidence):
@@ -198,22 +289,36 @@ def fp_confidence(s: Signals, cfg: FpConfig) -> ScoreBreakdown:
         why = "No known scanner blind spot explains this finding."
     sl = _factor(spec["scanner_limitation"], lim, why)
     sup = [h for h in s.history if h.relation == "SUPPORTS" and h.disposition is VerdictLabel.LIKELY_FALSE_POSITIVE]
-    hs = _factor(spec["history_support"], 1.0 if sup else 0.0, sup[0].explanation if sup else
-                 "No past false-positive case was decided by a detail found here.")
+    hs = _factor(
+        spec["history_support"],
+        1.0 if sup else 0.0,
+        sup[0].explanation if sup else "No past false-positive case was decided by a detail found here.",
+    )
     con = s.contradictions()
-    pens = [_penalty("contradiction", cfg.penalties.contradiction, len(con),
-                     f"{len(con)} piece(s) of evidence against the false-positive idea" +
-                     (f", e.g. {con[0][0]}:{con[0][1]}: {con[0][2]}" if con else ".")),
-            _penalty("unresolved_on_path", cfg.penalties.unresolved_on_path, len(s.all_gaps()),
-                     f"{len(s.all_gaps())} missing class(es), method(s) or import(s) on the routes.")]
+    pens = [
+        _penalty(
+            "contradiction",
+            cfg.penalties.contradiction,
+            len(con),
+            f"{len(con)} piece(s) of evidence against the false-positive idea"
+            + (f", e.g. {con[0][0]}:{con[0][1]}: {con[0][2]}" if con else "."),
+        ),
+        _penalty(
+            "unresolved_on_path",
+            cfg.penalties.unresolved_on_path,
+            len(s.all_gaps()),
+            f"{len(s.all_gaps())} missing class(es), method(s) or import(s) on the routes.",
+        ),
+    ]
     pens += unverified_penalties(s, cfg)
     return ScoreBreakdown.build("fp_confidence", [cov, gs, rs, sl, hs], [p for p in pens if p.contribution])
 
 
 def config_sensitive(s: Signals) -> bool:
     """A configuration rule's outcome depends on which profile is deployed."""
-    return any(r.family is RuleFamily.NON_EXPLOITABLE_CONFIG and (r.requirements_met or r.disqualifiers_found)
-               for r in s.rules)
+    return any(
+        r.family is RuleFamily.NON_EXPLOITABLE_CONFIG and (r.requirements_met or r.disqualifiers_found) for r in s.rules
+    )
 
 
 def unverified_penalties(s: Signals, cfg: FpConfig) -> list[ScoreFactor]:
@@ -229,8 +334,16 @@ def unverified_penalties(s: Signals, cfg: FpConfig) -> list[ScoreFactor]:
         if key == "deployment_profile" and config_sensitive(s):
             pts = spec.deployment_profile_when_config_rule
         note = s.verification.notes.get(key, "could not be checked" if state is None else "does not match")
-        out.append(ScoreFactor(key=f"unverified_{key}", label=item.label, weight=abs(pts), value=1.0,
-                               contribution=pts, explanation=f"{item.label}: {note}."))
+        out.append(
+            ScoreFactor(
+                key=f"unverified_{key}",
+                label=item.label,
+                weight=abs(pts),
+                value=1.0,
+                contribution=pts,
+                explanation=f"{item.label}: {note}.",
+            )
+        )
     return out
 
 
@@ -238,8 +351,11 @@ def ref_score(s: Signals, cfg: RefConfig) -> ScoreBreakdown:
     spec = {f.key: f for f in cfg.factors}
     ok = [c for c in s.citations if c[2]]
     bad = [c for c in s.citations if not c[2]]
-    cr = _factor(spec["citations_resolve"], len(ok) / len(s.citations) if s.citations else 0.0,
-                 f"{len(ok)} of {len(s.citations)} cited file:line references exist in the snapshot.")
+    cr = _factor(
+        spec["citations_resolve"],
+        len(ok) / len(s.citations) if s.citations else 0.0,
+        f"{len(ok)} of {len(s.citations)} cited file:line references exist in the snapshot.",
+    )
     n = len(s.paths)
     if n:
         full = [p for p in s.paths if not p.gaps]
@@ -251,21 +367,47 @@ def ref_score(s: Signals, cfg: RefConfig) -> ScoreBreakdown:
     else:
         pc = _factor(spec["path_complete"], 0.0, "No route could be traced to the flagged code.")
     ep = n > 0 or s.proven_unreachable() or s.pathless
-    ef = _factor(spec["entry_point_identified"], 1.0 if ep else 0.0,
-                 f"{n} entry point(s) found." if n else ("Shown that no entry point exists." if s.proven_unreachable()
-                 else "Not needed for this weakness." if s.pathless else "No entry point found and none ruled out."))
-    ev = _factor(spec["evidence_variety"], min(1.0, len(s.sources) / 3),
-                 f"Evidence comes from: {', '.join(sorted(s.sources)) or 'nothing'}.")
+    ef = _factor(
+        spec["entry_point_identified"],
+        1.0 if ep else 0.0,
+        f"{n} entry point(s) found."
+        if n
+        else (
+            "Shown that no entry point exists."
+            if s.proven_unreachable()
+            else "Not needed for this weakness."
+            if s.pathless
+            else "No entry point found and none ruled out."
+        ),
+    )
+    ev = _factor(
+        spec["evidence_variety"],
+        min(1.0, len(s.sources) / 3),
+        f"Evidence comes from: {', '.join(sorted(s.sources)) or 'nothing'}.",
+    )
     checks = Verification.CHECKS
     passed = [c for c in checks if getattr(s.verification, c) is True]
-    cv = _factor(spec["context_verified"], len(passed) / len(checks),
-                 f"{len(passed)} of {len(checks)} checks passed: " + ", ".join(
-                     f"{c.replace('_', ' ')} {'yes' if getattr(s.verification, c) is True else 'no'}" for c in checks))
+    cv = _factor(
+        spec["context_verified"],
+        len(passed) / len(checks),
+        f"{len(passed)} of {len(checks)} checks passed: "
+        + ", ".join(f"{c.replace('_', ' ')} {'yes' if getattr(s.verification, c) is True else 'no'}" for c in checks),
+    )
     unk = s.open_unknowns()
-    pens = [_penalty("open_unknown", cfg.penalties["open_unknown"], len(unk),
-                     f"{len(unk)} open question(s)" + (f", e.g. {unk[0]}" if unk else ".")),
-            _penalty("unresolved_citation", cfg.penalties["unresolved_citation"], len(bad),
-                     f"{len(bad)} citation(s) do not resolve" + (f": {bad[0][0]}:{bad[0][1]}" if bad else "."))]
+    pens = [
+        _penalty(
+            "open_unknown",
+            cfg.penalties["open_unknown"],
+            len(unk),
+            f"{len(unk)} open question(s)" + (f", e.g. {unk[0]}" if unk else "."),
+        ),
+        _penalty(
+            "unresolved_citation",
+            cfg.penalties["unresolved_citation"],
+            len(bad),
+            f"{len(bad)} citation(s) do not resolve" + (f": {bad[0][0]}:{bad[0][1]}" if bad else "."),
+        ),
+    ]
     return ScoreBreakdown.build("reference", [cr, pc, ef, ev, cv], [p for p in pens if p.contribution])
 
 
@@ -290,13 +432,28 @@ def signals_from(inv, rule_results: list[RuleResult], history: list[HistoryMatch
     on_route = {x.location.file_path for p in paths for x in p.steps if x.location} | {inv.file}
     gaps = list(inv.paths.gaps) if inv.paths else []
     if inv.index:
-        gaps += sorted({f"{g.symbol} is imported by {g.file} but is not in the snapshot" for g in inv.index.gaps
-                        if g.kind == "MISSING_IMPORT" and g.file in on_route
-                        and not any(g.symbol in x for p in paths for x in p.gaps)})
-    return Signals(cwe=inv.cwe, paths=paths, targets=[m.qualified for m in inv.targets], rules=rule_results,
-                   support_weights={r.id: r.weights.support for r in catalogue.rules},
-                   generic_rules={r.id for r in catalogue.rules if "*" in r.applies_to_cwe},
-                   primary_rules=primary_rules(catalogue, inv.cwe), history=history,
-                   verification=inv.enriched.verification, path_gaps=gaps,
-                   citations=sorted(citations), sources=sources, location_found=bool(inv.location.in_range),
-                   path_search_truncated=bool(inv.paths and inv.paths.truncated))
+        gaps += sorted(
+            {
+                f"{g.symbol} is imported by {g.file} but is not in the snapshot"
+                for g in inv.index.gaps
+                if g.kind == "MISSING_IMPORT"
+                and g.file in on_route
+                and not any(g.symbol in x for p in paths for x in p.gaps)
+            }
+        )
+    return Signals(
+        cwe=inv.cwe,
+        paths=paths,
+        targets=[m.qualified for m in inv.targets],
+        rules=rule_results,
+        support_weights={r.id: r.weights.support for r in catalogue.rules},
+        generic_rules={r.id for r in catalogue.rules if "*" in r.applies_to_cwe},
+        primary_rules=primary_rules(catalogue, inv.cwe),
+        history=history,
+        verification=inv.enriched.verification,
+        path_gaps=gaps,
+        citations=sorted(citations),
+        sources=sources,
+        location_found=bool(inv.location.in_range),
+        path_search_truncated=bool(inv.paths and inv.paths.truncated),
+    )
