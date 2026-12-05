@@ -78,6 +78,7 @@ def package(svc, fid: str) -> dict:
         "history": d["history"],
         "assumptions": v["assumptions"],
         "missing_information": v["missing_information"],
+        "related_files": d["related_files"],
         "inspected_files": _cited(svc, fid, v),
         "review": d["review"],
         "review_history": [r.model_dump(mode="json") for r in svc.reviews.get(fid, [])],
@@ -179,6 +180,17 @@ def to_markdown(pkg: dict) -> str:
         "",
         *([f"- {h['case_id']} ({h['relation'].lower()}): {h['explanation']}" for h in pkg["history"]] or ["- none"]),
         "",
+        "## Related files discovered",
+        "",
+        *[
+            line
+            for fl in pkg["related_files"]
+            for line in (
+                f"- **{fl['file']}** ({', '.join(k.lower() for k in fl['kinds'])})",
+                *[f"  - {r['text']} (line {r['location'].get('start_line') or '?'})" for r in fl["reasons"]],
+            )
+        ],
+        "",
         "## Inspected files",
         "",
     ]
@@ -257,6 +269,12 @@ def to_html(pkg: dict) -> str:
         + "</ul></li>"
         for x in pkg["rule_results"]
     )
+    related = "".join(
+        f"<tr><td><code>{e(fl['file'])}</code></td><td>{e(', '.join(fl['kinds']))}</td><td><ul>"
+        + "".join(f"<li>{e(r['text'])} (line {e(r['location'].get('start_line') or '?')})</li>" for r in fl["reasons"])
+        + "</ul></td></tr>"
+        for fl in pkg["related_files"]
+    )
     files = "".join(
         f"<h3>{e(fl['file'])}</h3><pre>" + "\n".join(f"{x['n']:>4}  {e(x['text'])}" for x in fl["lines"]) + "</pre>"
         for fl in pkg["inspected_files"]
@@ -306,6 +324,7 @@ code{{font-size:12px}}
 <h2>Assumptions</h2><ul>{lst(pkg["assumptions"])}</ul>
 <h2>Missing information</h2><ul>{lst(pkg["missing_information"])}</ul>
 <h2>Similar past cases</h2><ul>{lst(h["case_id"] + " (" + h["relation"].lower() + "): " + h["explanation"] for h in pkg["history"])}</ul>
+<h2>Related files discovered</h2><table><tr><th>File</th><th>Role</th><th>Why it was picked</th></tr>{related}</table>
 <h2>Inspected files</h2>{files}
 <h2>Integrity</h2><p>Reproducibility seal: <code>{e(pkg["seal"])}</code><br>
 Audit chain: <b>{"verified" if chain["ok"] else "BROKEN"}</b> ({chain["count"]} events). {e(chain["reason"])}<br>

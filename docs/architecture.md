@@ -15,8 +15,8 @@ and every verdict carries a SHA-256 seal of those inputs.
 ```
 
 1. **Ingest** loads findings (canonical JSON/CSV or the organisers' format), attaches inventory context and records
-   what cannot be verified. Code comes from the shipped samples, the official zip, an uploaded zip (in memory) or,
-   in desktop mode only, a local folder.
+   what cannot be verified. Code comes from the shipped samples, the official zip, a source folder chosen in the
+   browser (see below) or, in desktop mode only, a local folder.
 2. **Analysis** indexes the snapshot (Java via `javalang` with a regex fallback), builds the
    call graph, finds entry points, walks every route to the flagged lines and checks each route for a guard that
    addresses the finding's weakness (CWE). `analysis.context.Workspace` gathers all of this once per finding.
@@ -37,7 +37,7 @@ code/src/proofpath/
 ├── __init__.py          version
 ├── __main__.py          `python -m proofpath`
 ├── main.py              FastAPI app: /health, static UI, mounts the API router
-├── desktop.py           desktop window (pywebview) around the same app, with a folder picker
+├── desktop.py           desktop window (pywebview) around the same app, with a native folder picker
 ├── core/                shared types and settings, no engine logic
 │   ├── models.py        pydantic models: Finding, Evidence, PathTrace, Verdict, Review, ...
 │   ├── schemas.py       loaders and validation for the YAML/JSON files in src/data
@@ -47,7 +47,7 @@ code/src/proofpath/
 │   ├── findings.py      load scanner dumps (JSON/CSV, organisers' format), row-level errors
 │   ├── enrich.py        inventory context and unverifiable facts
 │   ├── localcode.py     read a local code folder (desktop mode only), read-only and guarded
-│   └── uploadcode.py    an uploaded code zip, held in memory, with zip-safety checks
+│   └── uploadcode.py    uploaded source, held in memory, with zip-safety checks and text-file filtering
 ├── analysis/
 │   ├── repos.py         read-only snapshot registry and file/line locator
 │   ├── javaindex.py     Java indexer: types, methods, fields, calls, annotations
@@ -72,9 +72,33 @@ code/src/proofpath/
 │   ├── api.py           REST endpoints under /api
 │   ├── service.py       in-memory application state behind the API
 │   ├── audit.py         append-only, hash-chained audit trail
+│   ├── related.py       "related files discovered": every file a verdict relies on, with the reason for each
 │   └── export.py        JSON, Markdown and print-ready HTML evidence reports
-└── web/                 index.html, app.css, app.js, journey.js, panels.js (no build step)
+└── web/                 index.html, app.css, app.js, journey.js, panels.js, folder-upload.js, vendor/ (no build step)
 ```
+
+## Source folder upload
+
+Source code reaches the engine through **Upload → Upload source folder**; there is no zip picker.
+
+1. The browser asks `GET /api/code/policy` for the limits and the skip lists (skipped directories, secret-like
+   file names, size and file-count caps).
+2. `web/folder-upload.js` (with the vendored `ignore` and `fflate` libraries) reads the chosen folder's root and nested
+   `.gitignore` files, drops ignored, junk, secret-like and non-text files, and shows how many files will go.
+   Nothing is read or sent before this preview.
+3. The kept files are packed into a zip in the browser and sent once to `POST /api/code` under the repository
+   name that the scan results use (`409` if that name is taken, until the user chooses to replace it).
+4. `ingest/uploadcode.py` checks the archive again on the server (unsafe paths, size limits, secret-like names), keeps it
+   in memory as a read-only snapshot and never writes it to disk or runs it. The response lists matching findings so
+   the UI can offer to re-analyse them.
+
+## Related files discovered
+
+`app/related.py` builds the "Related files discovered" list on the finding page and in every export. It reads only
+what the analysis already recorded: the scanner's file, each step of every route (entry point, calls on the way,
+flagged code), each guard checked and every piece of rule evidence or contradicting evidence. Each file is listed once
+with its roles (for example entry point, access check, configuration) and one reason per citation, linked to the
+`file:line`. A file the verdict does not rely on never appears.
 
 Dependencies point one way: `core` ← `ingest`/`analysis` ← `rules` ← `decision` ← `app`. Nothing in `core`
 imports the rest of the engine.

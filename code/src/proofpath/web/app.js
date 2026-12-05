@@ -828,6 +828,15 @@ const scoreChip = (b, which, thresholds) => { const s = PPJ.scoreBar(b.total, th
   return `<span class="chip scorebar"><span>${esc(SCORE_INFO[which].name)} <b>${b.total}</b>/100</span>
     <span class="sbtrack" role="img" aria-label="${esc(SCORE_INFO[which].name)} ${b.total} out of 100"><i class="sbfill" style="width:${s.percent}%"></i>${s.marker == null ? "" : `<i class="sbmark" style="left:${s.marker}%"></i>`}</span>
     <button class="ghost small" data-explain="${which}">Why?</button></span>`; };
+SECTIONS.push([15, d => {
+  const rf = d.related_files || [];
+  if (!rf.length) return "";
+  return `<section class="card" style="margin-top:14px" id="related-files"><h2>Related files discovered (${rf.length})</h2>
+    <p class="small muted">Every file the answer relies on, and why it was picked. Click a line to see the code.</p>
+    <table class="t small"><thead><tr><th>File</th><th>Role</th><th>Why it was picked</th></tr></thead><tbody>${rf.map(f => `<tr>
+      <td><code>${esc(f.file)}</code></td><td>${f.kinds.map(k => `<span class="pill">${esc(k)}</span>`).join(" ")}</td>
+      <td><ul class="small" style="margin:0;padding-left:16px">${f.reasons.map(r => `<li>${esc(r.text)} ${cite(r.location)}</li>`).join("")}</ul></td></tr>`).join("")}</tbody></table></section>`;
+}]);
 SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-receipt"><h2>Score receipts</h2>
   <p class="small muted">Every point comes from a listed factor with a fixed weight. Open a line to see what it means.</p>
   <div class="grid g2"><div><h3>${term("FP confidence")}: ${d.verdict.fp_confidence.total}</h3>${waterfall(d.verdict.fp_confidence, d.verdict.thresholds)}</div>

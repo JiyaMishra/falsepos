@@ -126,3 +126,23 @@ def test_every_proofpath_import_points_at_a_real_module():
                     if not (f.with_suffix(".py").exists() or (f / "__init__.py").exists()):
                         missing.append(f"{p.name}:{n.lineno} {m}")
     assert not missing, missing
+
+
+def test_related_files_each_have_a_reason_and_a_citation(client):
+    client.post("/api/demo")
+    client.post("/api/analyse")
+    import time
+
+    for _ in range(60):
+        if client.get("/api/dashboard").json()["analysed"] >= client.get("/api/dashboard").json()["total"]:
+            break
+        time.sleep(0.5)
+    d = client.get("/api/findings/T35-FLT-002").json()
+    files = d["related_files"]
+    assert files and files[0]["kinds"][0] == "Flagged code"
+    assert any("Entry point" in f["kinds"] for f in files)
+    for f in files:
+        assert f["reasons"] and all(r["text"] and r["location"]["file_path"] == f["file"] for r in f["reasons"])
+    md = client.get("/api/findings/T35-FLT-002/export?format=md").text
+    assert "## Related files discovered" in md
+    assert "Related files discovered" in client.get("/api/findings/T35-FLT-002/export?format=html").text

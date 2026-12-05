@@ -15,6 +15,7 @@ from typing import ClassVar
 from proofpath.analysis.context import Workspace, load_all_findings
 from proofpath.analysis.repos import locate
 from proofpath.app.audit import AuditLog
+from proofpath.app.related import related_files
 from proofpath.core.datapaths import official_zip
 from proofpath.core.models import Finding, Review, ReviewAction, Severity, VerdictLabel
 from proofpath.decision.verdict import Analysis, analyse
@@ -444,6 +445,7 @@ class Service:
             "target_note": inv.paths.target_note if inv.paths else inv.location.message,
             "dead_ends": inv.paths.dead_ends if inv.paths else [],
             "verdict": a.verdict.model_dump(mode="json"),
+            "related_files": related_files(metadata["finding"], a.verdict.model_dump(mode="json")),
             "decision_basis": a.decision.basis,
             "history": [
                 h.__dict__ | {"disposition": h.disposition.value} for h in a.history if h.relation != "NOT_APPLICABLE"
