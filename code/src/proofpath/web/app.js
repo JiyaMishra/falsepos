@@ -219,12 +219,17 @@ async function uploadFile(file) {
   if (!/\.(json|csv)$/i.test(file.name)) { showError(`"${file.name}" is not a .json or .csv file. Export your findings from the scanner as JSON or CSV.`); return; }
   try {
     const r = await api("/api/upload", {method: "POST", body: {filename: file.name, content: await file.text()}});
+    const n = PPP.uploadNotice(r);
     modal(`<h2>Upload: ${esc(file.name)}</h2>
       <p><b>${r.loaded}</b> finding(s) loaded. ${r.total_findings} in total now.</p>
       ${r.duplicates.length ? `<p class="small">${r.duplicates.length} look like duplicates of findings already loaded (same weakness, file and lines): ${esc(r.duplicates.join(", "))}.</p>` : ""}
+      ${n.warnings.length ? `<h3>Heads up</h3><ul class="small">${n.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      ${n.showPrompt ? `<div class="card" id="up-prompt"><p>${esc(n.prompt)}</p><div class="row-flex"><button class="primary" id="up-rescan">Re-scan ${n.rescanIds.length} finding(s)</button><button id="up-notnow">Not now</button></div></div>` : ""}
       ${r.errors.length ? `<h3>${r.errors.length} row(s) skipped</h3><ul class="small">${r.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : `<p class="small muted">Every row was readable.</p>`}
       <div class="row-flex"><button class="primary" id="up-an" ${r.loaded ? "" : "disabled"}>Analyse now</button><button id="up-close">Close</button></div>`);
     $("#up-close").onclick = () => { closeModal(); route(); };
+    if ($("#up-rescan")) $("#up-rescan").onclick = async () => { closeModal(); await runAnalysis(n.rescanIds); route(); };
+    if ($("#up-notnow")) $("#up-notnow").onclick = () => { $("#up-prompt").remove(); };
     $("#up-an").onclick = async () => { closeModal(); await runAnalysis(); location.hash = "#/workbench"; route(); };
   } catch (e) { showError(e.message); }
 }
@@ -432,11 +437,11 @@ VIEWS.finding = async (main, fid) => {
     <li><b>Your decision</b> (bottom of the page) is the only thing that settles it.</li></ol>
     <button class="ghost" id="guide-off">Got it, hide this</button></section>`;
   main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>${guide}
-  <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
+  <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>${staleTagsHtml(d, f.finding_id)}
     <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div></div>
   <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
     <div class="row-flex">${badge(v.label)}<span class="small muted">${x.hint}</span>${v.guard_triggered ? `<span class="pill" title="High FP confidence with weak evidence is never trusted">guard applied</span>` : ""}</div>
-    <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>
+    <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>${changeConditionsHtml(v)}${lookAlikesHtml(v)}
     <div class="row-flex" id="scores"></div>
     <p class="disclaimer">Scores are decision support, not approval. Only a person sets the final outcome.</p></section>
   <div class="grid g2" style="margin-top:14px">
@@ -456,6 +461,7 @@ VIEWS.finding = async (main, fid) => {
       <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
     <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
       <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
+  if ($("#rescan-one")) $("#rescan-one").onclick = async () => { try { await runAnalysis([f.finding_id]); route(); } catch (e) { /* the banner explains */ } };
   const goff = $("#guide-off"); if (goff) goff.onclick = () => { localStorage.setItem("pp-guide-off", "1"); $("#pp-guide").remove(); };
   const holder = $("#sections");
   SECTIONS.sort((a, b) => a[0] - b[0]).forEach(([, html]) => holder.insertAdjacentHTML("beforeend", html(d)));
@@ -477,7 +483,7 @@ SECTIONS.push([10, d => {
     return `<div class="route v-${cls}${p.status === "UNGUARDED" ? " open" : ""}">
       <div class="row-flex"><b>Route ${i + 1}: ${esc(p.entry_point)}</b><span class="badge v-${cls}"><span aria-hidden="true">${icon}</span>${label}</span><span class="pill">${esc(p.entry_kind.replace(/_/g, " ").toLowerCase())}</span></div>
       <ol class="chain">${p.steps.map((s, k) => `<li><code>${esc(s.symbol)}</code> ${cite(s.location)}${k === p.steps.length - 1 ? ` <span class="pill">flagged code</span>` : ""}</li>`).join("")}</ol>
-      ${p.guards.length ? `<ul class="guards">${p.guards.map(g => { const [c, ic, w] = GUARD[g.status]; return `<li class="${c}"><span aria-hidden="true">${ic}</span> <b>${esc(g.name)}</b> <span class="small">(${w})</span>: ${esc(g.reason)} ${cite(g.location)}</li>`; }).join("")}</ul>` : `<p class="small muted">No check of any kind was found on this route.</p>`}
+      ${p.guards.length ? `<ul class="guards">${p.guards.map(g => { const gw = PPP.guardWording(g, d.finding.cwe); const [c0, ic0, w0] = GUARD[g.status]; const [c, ic, w] = gw.protects === false ? ["g-weak", "~", "identifies the user only"] : [c0, ic0, w0]; return `<li class="${c}"><span aria-hidden="true">${ic}</span> <b>${esc(g.name)}</b> <span class="small">(${w})</span>: ${esc(gw.text || g.reason)} ${cite(g.location)}</li>`; }).join("")}</ul>` : `<p class="small muted">No check of any kind was found on this route.</p>`}
       ${p.gaps.length ? `<ul class="gaps">${p.gaps.map(g => `<li>Missing: ${esc(g)}</li>`).join("")}</ul>` : ""}</div>`;
   }).join("") : `<p>${d.dead_ends.length ? `No route reaches the flagged code. The callers stop at <code>${esc(d.dead_ends.join(", "))}</code>, which nothing calls.` : esc(d.target_note || "No route could be traced.")}</p>`;
   return `<section class="card" style="margin-top:14px" id="tour-paths"><h2>Routes into the flagged code (${paths.length})</h2><p class="small muted">${intro}</p>
@@ -575,7 +581,7 @@ SECTIONS.push([30, d => {
   const r = d.review, fid = d.finding.finding_id, rec = d.verdict.label;
   const others = Object.keys(VERDICT).filter(k => k !== rec);
   return `<section class="card review" style="margin-top:14px" id="tour-review"><h2>Your decision</h2>
-    <p class="small muted">ProofPath only recommends. The finding stays open until a person decides here. Status: <b>${esc(r.status)}</b>${r.final_label ? ` · final: ${badge(r.final_label)} by ${esc(r.reviewer)}` : ""}</p>
+    <p class="small muted">ProofPath only recommends. The finding stays open until a person decides here. Status: <b>${esc(r.status)}</b>${r.code_changed_since_review ? ` <span class="pill stale">code changed since review</span>` : ""}${r.final_label ? ` · final: ${badge(r.final_label)} by ${esc(r.reviewer)}` : ""}</p>
     <div class="row-flex"><label>Your name <input id="rv-name" value="${esc(reviewerName())}" placeholder="e.g. Priya (AppSec)" autocomplete="name"></label></div>
     <div class="row-flex" style="margin:10px 0">
       <button class="good" data-review="ACCEPT">Accept recommendation <kbd>a</kbd></button>
@@ -611,6 +617,8 @@ SECTIONS.push([30, d => {
     const name = $("#rv-name").value.trim();
     if (!name) { $("#rv-msg").textContent = "Enter your name first: decisions are signed by a person."; $("#rv-name").focus(); return; }
     localStorage.setItem("pp-reviewer", name);
+    const problem = PPP.noteProblem(action, $("#rv-notes").value);
+    if (problem) { $("#rv-msg").innerHTML = `<span style="color:var(--red)">${esc(problem)}</span>`; $("#rv-notes").focus(); return; }
     try {
       await api(`/api/findings/${encodeURIComponent(fid)}/review`, {method: "POST", body: {action, reviewer: name,
         final_label: action === "EDIT" ? $("#rv-label").value : null, notes: $("#rv-notes").value}});
@@ -622,6 +630,23 @@ SECTIONS.push([30, d => {
     $("#rv-audit").innerHTML = auditList(events); $("#rv-chain").innerHTML = chainBadge(chain);
   } catch (e) { $("#rv-audit").innerHTML = `<p class="small">${esc(e.message)}</p>`; }
 }]);
+function changeConditionsHtml(v) {
+  const items = PPP.changeConditions(v);
+  if (!items.length) return "";
+  return `<div class="changes" id="pp-changes"><h3>What would change this</h3><ul>${items.map(c => `<li class="${c.changes ? "flips" : ""}">${esc(c.text)}
+    ${c.changes ? `<span class="pill">would change the answer${c.labelAfter ? ` to ${esc((VERDICT[c.labelAfter] || {}).text || c.labelAfter)}` : ""}</span>` : ""}
+    ${c.file ? ` <a href="#/finding/${esc(current && current.finding ? current.finding.finding_id : "")}" class="small" data-codeview="${esc(c.file)}:${esc(c.line == null ? "" : c.line)}"><code>${esc(c.file)}${c.line != null ? ":" + esc(c.line) : ""}</code></a>` : ""}</li>`).join("")}</ul>
+    <p class="small muted">Each item is weighed on its own; settling several together can still change the verdict.</p></div>`;
+}
+function lookAlikesHtml(v) {
+  const items = PPP.lookAlikes(v);
+  if (!items.length) return "";
+  return `<div class="lookalikes" id="pp-lookalikes"><h3>Look-alike past cases</h3><ul>${items.map(a => `<li>${esc(a.text)}${a.here ? ` <span class="small muted">(here: ${esc(a.here)})</span>` : ""}</li>`).join("")}</ul></div>`;
+}
+function staleTagsHtml(d, fid) {
+  const s = PPP.staleInfo(d);
+  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-fid="${esc(fid)}">Re-scan</button>` : "";
+}
 function findingKeys(e) {
   const k = e.key.toLowerCase();
   if (k === "a") { pickReview("ACCEPT"); return true; }
