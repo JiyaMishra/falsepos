@@ -139,6 +139,8 @@ Versions and transitive dependencies are pinned in [runtime requirements](code/r
 
 The supplied datasets are synthetic. ProofPath reads source snapshots as data and validates archive paths, file sizes, and sensitive file patterns. Analysis runs locally, and Docker Compose binds the web interface to loopback. Each final disposition is a deliberate human action. The audit trail links events by hash, and each analysis includes an input fingerprint.
 
+See the [responsible AI and operational safety note](docs/RESPONSIBLE_AI.md) for details on human approval, evidence requirements, and source handling.
+
 ## Known limitations
 
 - Route tracing targets Java and common Spring patterns. Dynamic dispatch, reflection, unresolved libraries, and missing deployment settings can limit the available evidence.
