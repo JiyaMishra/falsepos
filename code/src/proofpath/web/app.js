@@ -261,12 +261,23 @@ function openUpload() {
   modal(`<h2>Upload</h2>
     <div class="row-flex"><button class="primary" id="pick-source">Upload source folder</button>
       <button id="pick-scans">Upload scan results</button><button id="up-cancel">Cancel</button></div>
-    <p class="small muted">Choose the source folder for one repository or a folder containing JSON and CSV scanner exports.</p>
     <p class="small" id="upload-status" role="status"></p>`);
   $("#pick-source").onclick = () => $("#source-folder").click();
-  $("#pick-scans").onclick = () => $("#scan-folder").click();
+  $("#pick-scans").onclick = openScanUpload;
   $("#up-cancel").onclick = () => { closeModal(); $("#btn-upload").focus(); };
   $("#pick-source").focus();
+}
+
+function openScanUpload() {
+  modal(`<h2>Upload scan results</h2>
+    <p class="small muted">Select one or more JSON or CSV scanner exports, or import all exports in a folder and its subfolders.</p>
+    <div class="row-flex"><button class="primary" id="pick-scan-files">Select files</button>
+      <button id="pick-scan-folder">Select folder</button><button id="scan-back">Back</button></div>
+    <p class="small" id="scan-status" role="status"></p>`);
+  $("#pick-scan-files").onclick = () => $("#scan-files").click();
+  $("#pick-scan-folder").onclick = () => $("#scan-folder").click();
+  $("#scan-back").onclick = () => { openUpload(); $("#pick-scans").focus(); };
+  $("#pick-scan-files").focus();
 }
 
 async function previewSource(files) {
@@ -299,7 +310,7 @@ async function previewSource(files) {
         modal(`<h2>Source folder uploaded</h2><p>${esc(name)} · ${result.files} file(s) loaded.</p>
           <div class="row-flex">${n.rescanIds.length ? '<button class="primary" id="up-rescan">Analyse matching findings</button>' : ''}
             <button id="source-scans">Upload scan results</button><button id="up-notnow">Close</button></div>`);
-        $("#source-scans").onclick = () => { openUpload(); $("#scan-folder").click(); };
+        $("#source-scans").onclick = openScanUpload;
         $("#up-notnow").onclick = () => { closeModal(); route(); };
         if ($("#up-rescan")) $("#up-rescan").onclick = async () => { closeModal(); await runAnalysis(n.rescanIds); location.hash = "#/workbench"; route(); };
         $("#source-scans").focus();
@@ -322,9 +333,17 @@ async function analyseUploaded(ids) {
   route();
 }
 
-async function uploadScans(entries) {
-  const exports = entries.filter(({file}) => /\.(json|csv)$/i.test(file.name));
-  if (!exports.length) { showError("Choose a folder with at least one JSON or CSV scanner export."); return; }
+async function uploadScans(files) {
+  const exports = Array.from(files)
+    .filter(file => /\.(json|csv)$/i.test(file.name))
+    .map(file => ({file, path: file.webkitRelativePath || file.name}));
+  if (!exports.length) {
+    const message = "Select at least one JSON or CSV scanner export.";
+    const status = $("#scan-status");
+    if (status) status.textContent = message;
+    else showError(message, openScanUpload);
+    return;
+  }
   modal('<h2>Uploading scan results</h2><p role="status" id="scan-progress"></p>');
   const progress = $("#scan-progress");
   const ids = new Set(), issues = [];
@@ -350,15 +369,14 @@ async function uploadScans(entries) {
 }
 
 $("#source-folder").onchange = e => { previewSource([...e.target.files]); e.target.value = ""; };
-$("#scan-folder").onchange = e => {
-  try { if (e.target.files.length) uploadScans(FolderUpload.entries(e.target.files)); }
-  catch (error) { showError(error.message); }
-  finally { e.target.value = ""; }
+$("#scan-files").onchange = $("#scan-folder").onchange = e => {
+  if (e.target.files.length) uploadScans(e.target.files);
+  e.target.value = "";
 };
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", e => {
   e.preventDefault();
-  if (e.dataTransfer.files.length) uploadScans(Array.from(e.dataTransfer.files, file => ({file, path: file.name})));
+  if (e.dataTransfer.files.length) uploadScans(e.dataTransfer.files);
 });
 
 /* ---------------------------------------------------------------- 8.2 application context (F2) */
@@ -951,7 +969,7 @@ function demoSteps(rows) {
   const nmr = picked.find(r => r.verdict === "NEEDS_MANUAL_REVIEW") || by("NEEDS_MANUAL_REVIEW");
   const S = [
     {title: "Demo: what ProofPath does", text: "A code scanner raises alarms, and many are harmless. ProofPath reads the code behind each alarm, traces every route to the flagged line, checks what protects it, and gives one of three answers: False positive, Needs review, or True positive. This demo walks through every part of the app. It never accepts or closes anything for you."},
-    {title: "1. Load the data", text: "Load demo data fills the app with practice findings and analyses them. If findings are already loaded, the demo uses those and changes nothing. You can also use Upload findings, or the Check my code page, for your own files.", at: "#btn-demo", go: "#/dashboard"},
+    {title: "1. Load the data", text: "Load demo data fills the app with practice findings and analyses them. If findings are already loaded, the demo uses those and changes nothing. Use Upload to add your own scan results.", at: "#btn-demo", go: "#/dashboard"},
     {title: "2. The progress bar", text: "Load data, Analyse, Review, Export. The bar shows where you are and moves on as you work.", at: "#journey", go: "#/dashboard"},
     {title: "3. Next best action", text: "This card names the one thing to do now, starting with the findings that need a person most.", at: "#tour-next", go: "#/dashboard"},
     {title: "4. How the findings split", text: "Green is false positive, amber is needs review, red is true positive. Click a card to see its list. The saved-time figure is an estimate.", at: "#tour-verdicts", go: "#/dashboard"},

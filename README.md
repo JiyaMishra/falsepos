@@ -17,7 +17,7 @@ The engine uses deterministic rules and static analysis. A person always makes t
 
 ## Features
 
-- **Upload or demo.** Upload a source folder filtered by its `.gitignore` files, then import JSON or CSV scan results from a folder. You can also load the bundled demo in one click.
+- **Upload or demo.** Upload a source folder filtered by its `.gitignore` files, then import JSON or CSV scan results by selecting files or a folder. You can also load the bundled demo in one click.
 - **Per-route guard analysis.** Each route into the flagged code is judged on its own: one unprotected route is enough for a real problem. Guards are matched to the weakness type (CWE). An authorization check, for example, does not excuse an XSS finding.
 - **False-positive rule catalogue.** 17 rules across 7 families: dead code, test-only code, sanitised input, externalised secrets, auth, dependencies and configuration. Each rule lists the evidence it needs and the facts that rule it out.
 - **Two scores with receipts.** *FP confidence* and *evidence quality*, each broken down factor by factor with weights and points. Weights and thresholds come from YAML config. A safety guard sends "looks safe but thin evidence" cases to a person.
@@ -75,7 +75,7 @@ Open `http://127.0.0.1:8080`. Press `Ctrl+C` to stop it.
 
 1. Choose **Upload → Upload source folder**. The browser applies root and nested `.gitignore` rules and previews how many files will be included.
 2. Set the repository name to match the `repository_name` in the scan results, then upload the snapshot.
-3. Choose **Upload → Upload scan results** and select a folder of JSON or CSV scanner exports. Review the import summary, then choose **Analyse now**.
+3. Choose **Upload → Upload scan results**. Use **Select files** for one or more JSON or CSV exports, or **Select folder** to include exports from a folder and its subfolders. Review the import summary, then choose **Analyse now**.
 
 ### Desktop mode
 
