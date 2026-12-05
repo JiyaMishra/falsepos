@@ -36,7 +36,7 @@ const VERDICT = {
 };
 function badge(v) {
   const x = VERDICT[v];
-  return x ? `<span class="badge v-${v}" title="${esc(x.hint)}"><span aria-hidden="true">${x.icon}</span>${x.text}</span>`
+  return x ? `<span class="badge v-${v}" title="${esc(x.hint)}">${x.text}</span>`
            : `<span class="badge v-none">Not analysed</span>`;
 }
 const sev = s => `<span class="pill sev-${esc(s)}">${esc((s || "").toLowerCase())}</span>`;
@@ -728,7 +728,7 @@ VIEWS.finding = async (main, fid) => {
   <div class="grid g2" style="margin-top:14px">
     <section class="card"><h2>Open questions</h2>${v.missing_information.length ? `<ul>${v.missing_information.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : `<p class="muted small">None: everything the verdict needs is in the snapshot.</p>`}
       <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
-    <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
+    <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "confirmed" : ok === false ? "does not match" : "could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
       <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
   wireFindingAnalysis(main);
   const goff = $("#guide-off"); if (goff) goff.onclick = () => { localStorage.setItem("pp-guide-off", "1"); $("#pp-guide").remove(); };
@@ -750,7 +750,7 @@ SECTIONS.push([10, d => {
   const body = paths.length ? paths.map((p, i) => {
     const [label, cls, icon] = ROUTE[p.status];
     return `<div class="route v-${cls}${p.status === "UNGUARDED" ? " open" : ""}">
-      <div class="row-flex"><b>Route ${i + 1}: ${esc(p.entry_point)}</b><span class="badge v-${cls}"><span aria-hidden="true">${icon}</span>${label}</span><span class="pill">${esc(p.entry_kind.replace(/_/g, " ").toLowerCase())}</span></div>
+      <div class="row-flex"><b>Route ${i + 1}: ${esc(p.entry_point)}</b><span class="badge v-${cls}">${label}</span><span class="pill">${esc(p.entry_kind.replace(/_/g, " ").toLowerCase())}</span></div>
       <ol class="chain">${p.steps.map((s, k) => `<li><code>${esc(s.symbol)}</code> ${cite(s.location)}${k === p.steps.length - 1 ? ` <span class="pill">flagged code</span>` : ""}</li>`).join("")}</ol>
       ${p.guards.length ? `<ul class="guards">${p.guards.map(g => { const gw = PPP.guardWording(g, d.finding.cwe); const [c0, ic0, w0] = GUARD[g.status]; const [c, ic, w] = gw.protects === false ? ["g-weak", "~", "identifies the user only"] : [c0, ic0, w0]; return `<li class="${c}"><span aria-hidden="true">${ic}</span> <b>${esc(g.name)}</b> <span class="small">(${w})</span>: ${esc(gw.text || g.reason)} ${cite(g.location)}</li>`; }).join("")}</ul>` : `<p class="small muted">No check of any kind was found on this route.</p>`}
       ${p.gaps.length ? `<ul class="gaps">${p.gaps.map(g => `<li>Missing: ${esc(g)}</li>`).join("")}</ul>` : ""}</div>`;
@@ -853,8 +853,8 @@ function auditList(events) {
     <div class="small muted">${esc(Object.entries(e.payload || {}).filter(([k]) => k !== "seal").map(([k, x]) => `${k}: ${x}`).join(" · "))}</div>
     <div class="small mono">#${e.seq} ${esc(e.hash.slice(0, 16))}… ← ${esc(e.prev_hash.slice(0, 10))}…</div></li>`).join("")}</ol>`;
 }
-const chainBadge = c => c.ok ? `<span class="badge v-LIKELY_FALSE_POSITIVE" title="${esc(c.reason)}">✓ Chain verified (${c.count} events)</span>`
-  : `<span class="badge v-LIKELY_VALID" title="${esc(c.reason)}">✕ Chain broken at event ${c.broken_at}</span> <span class="small">${esc(c.reason)}</span>`;
+const chainBadge = c => c.ok ? `<span class="badge v-LIKELY_FALSE_POSITIVE" title="${esc(c.reason)}">Chain verified (${c.count} events)</span>`
+  : `<span class="badge v-LIKELY_VALID" title="${esc(c.reason)}">Chain broken at event ${c.broken_at}</span> <span class="small">${esc(c.reason)}</span>`;
 SECTIONS.push([30, d => {
   const r = d.review, fid = d.finding.finding_id, rec = d.verdict.label;
   const others = Object.keys(VERDICT).filter(k => k !== rec);
