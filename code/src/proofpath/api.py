@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -58,6 +59,40 @@ def reset():
 @router.get("/repos")
 def repos():
     return svc().repos()
+
+
+class LocalFolderRequest(BaseModel):
+    path: str
+    name: Optional[str] = None  # snapshot id; use the repository name your findings carry
+
+
+@router.get("/local")
+def local_status():
+    from proofpath.localcode import LocalFolderSnapshot, local_mode_enabled
+    folders = [s.summary() for s in (svc().ws.registry.get(i) for i in svc().ws.registry.ids())
+               if isinstance(s, LocalFolderSnapshot)]
+    waiting = sorted({f.snapshot_id for f in svc().findings.values() if f.snapshot_id and svc().ws.registry.get(f.snapshot_id) is None})
+    return {"enabled": local_mode_enabled(), "folders": folders, "waiting_for_code": waiting}
+
+
+@router.post("/local/add")
+def local_add(req: LocalFolderRequest):
+    from proofpath.localcode import LocalFolderSnapshot, local_mode_enabled, validate_local_root
+    if not local_mode_enabled():
+        raise HTTPException(403, "Local folders are only available when ProofPath runs on your own computer (desktop app or PROOFPATH_LOCAL=1).")
+    name = (req.name or "").strip() or None
+    if name and not re.fullmatch(r"[\w.\-]{1,80}", name):
+        raise HTTPException(400, "The name may only use letters, numbers, dots, dashes and underscores.")
+    try:
+        root = validate_local_root(req.path)
+        snap = LocalFolderSnapshot(root, name)
+    except (UnsafePathError, FileNotFoundError) as e:
+        raise HTTPException(400, str(e))
+    if not snap.files():
+        raise HTTPException(400, "No readable source or config files were found in that folder.")
+    svc().ws.registry.add_snapshot(snap)
+    svc().ws.forget(snap.snapshot_id)
+    return snap.summary()
 
 
 @router.get("/apps")

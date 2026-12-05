@@ -64,6 +64,21 @@ docker compose up --build -d
 
 Open [ProofPath on port 8081](http://127.0.0.1:8081) when using that override.
 
+## Desktop app (use your own code folder)
+
+The plain web app and Docker can only read code that was built into them. The desktop mode runs ProofPath on your own computer, in its own window, so you can pick any code folder with the system's folder dialog. Nothing is uploaded.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r code/requirements-desktop.txt
+cd code
+PYTHONPATH=src ../.venv/bin/python -m proofpath.desktop
+```
+
+Open **Code snapshots**, press **Browse…**, choose the folder, and give it the same name as `repository_name` in your findings. Then select it and press **Analyse selected**. Without `pywebview` the same command opens your browser instead, and you type the folder path.
+
+Safety rules in this mode: read-only (nothing is written or run), source and config files only, `.env`, keys and certificates are skipped, links that leave the folder are ignored, the home folder, system folders and key folders are refused, the server listens on `127.0.0.1` only, and the commit and branch are read from `.git/HEAD` without running git. Local folders are available only in this mode (`PROOFPATH_LOCAL=1`); the Docker image refuses them.
+
 ## Run the tests
 
 ```bash
