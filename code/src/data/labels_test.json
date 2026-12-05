@@ -1,0 +1,236 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "split": "test",
+  "note": "Tune configs on train only. Test is held out for reporting.",
+  "labels": [
+    {
+      "finding_id": "T35-FLT-002",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "UPSTREAM_AUTH",
+      "duplicate_of": null,
+      "rationale": "Only caller is WorkOrderService.close, which runs assertCanEdit (view check plus supervisor role) before the update.",
+      "deciding_files": [
+        "service/WorkOrderService.java",
+        "security/WorkOrderAccessPolicy.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-005",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "The path is normalised and checked with startsWith(baseDir) before Files.readAllBytes; traversal is rejected.",
+      "deciding_files": [
+        "storage/ManualStore.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-008",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "CONTRADICTORY_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "Contradictory evidence: prod sets the password from the FLEET_MAIL_PASSWORD env var (application-prod.yml), but MailConfig has a literal fallback that any profile without the property uses. A reviewer must decide whether the committed literal is a live credential.",
+      "deciding_files": [
+        "config/MailConfig.java",
+        "src/main/resources/application-prod.yml",
+        "src/main/resources/application.yml"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-011",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "TEST_ONLY",
+      "duplicate_of": null,
+      "rationale": "Test-only fixture constant for an in-memory database; not packaged or used at runtime.",
+      "deciding_files": [
+        "src/test/java/com/t35/synthetic/fleet/WorkOrderFixtures.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-013",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEPENDENCY_MISMATCH",
+      "duplicate_of": null,
+      "rationale": "xml-flow is not declared in pom.xml and no source file imports org.synthetic.libs.xmlflow; the component is absent.",
+      "deciding_files": [
+        "pom.xml"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-014",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "UPSTREAM_AUTH",
+      "duplicate_of": null,
+      "rationale": "Only caller is AdminDepotController under /api/admin/**, which FleetSecurityConfig restricts to hasRole(FLEET_ADMIN).",
+      "deciding_files": [
+        "web/AdminDepotController.java",
+        "security/FleetSecurityConfig.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-002",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "ReturnTargets.isAllowed parses the URI, requires https and compares the host against an exact allowlist; anything else falls back to \"/\".",
+      "deciding_files": [
+        "security/ReturnTargets.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-003",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "title and startsAt are escaped, but venueName (entered by organizers) is appended raw on a public page.",
+      "deciding_files": [
+        "view/EventPageRenderer.java",
+        "orders/EventCatalog.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-005",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "Safety depends on com.vendor.richtext.RichTextSanitizer and its 'organizer-bio' policy, neither of which is in the snapshot.",
+      "deciding_files": [
+        "view/OrganizerBioRenderer.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-007",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "UNGUARDED_SECOND_ROUTE",
+      "duplicate_of": null,
+      "rationale": "TransferService.transfer checks requireOwner, but POST /api/tickets/{id}/support-reassign reaches reassignOwner through SupportReassignService with no check; the security config only requires authentication.",
+      "deciding_files": [
+        "transfer/TransferController.java",
+        "transfer/SupportReassignService.java",
+        "security/TicketingSecurityConfig.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-008",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "EXTERNALIZED_SECRET",
+      "duplicate_of": null,
+      "rationale": "gatewaySecret comes from ${tickets.gateway.secret} with no default; application.properties maps it to ${GATEWAY_SECRET}.",
+      "deciding_files": [
+        "config/PaymentGatewayConfig.java",
+        "src/main/resources/application.properties"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-009",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "The literal is the live HMAC key used by WebhookSigner.verify on the reachable /api/payments/captured endpoint.",
+      "deciding_files": [
+        "payments/WebhookSigner.java",
+        "payments/PaymentWebhookController.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-012",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "NON_EXPLOITABLE_CONFIG",
+      "duplicate_of": null,
+      "rationale": "The controller is @ConditionalOnProperty(tickets.debug.sql-console=true) and application.properties sets it to false, so the endpoint is not registered in the deployed configuration.",
+      "deciding_files": [
+        "admin/SqlConsoleController.java",
+        "src/main/resources/application.properties"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-014",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEAD_CODE",
+      "duplicate_of": null,
+      "rationale": "LegacyTicketCsvExporter is not a bean and has no callers anywhere in the repository.",
+      "deciding_files": [
+        "util/LegacyTicketCsvExporter.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-016",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEPENDENCY_MISMATCH",
+      "duplicate_of": null,
+      "rationale": "build.gradle declares qr-render 3.0.2; the advisory covers 2.x only.",
+      "deciding_files": [
+        "build.gradle"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-019",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-TIX-009",
+      "rationale": "Duplicate of T35-TIX-009 reported by the SAST engine as well as the secrets scanner.",
+      "deciding_files": [
+        "payments/WebhookSigner.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-002",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "LabSecurityConfig permitAll()s /api/kiosk/** and no filter covers it (the token filter is registered only for /api/instruments/*).",
+      "deciding_files": [
+        "security/LabSecurityConfig.java",
+        "instruments/InstrumentFilterConfig.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-005",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Every parameter passes through Spring's HtmlUtils.htmlEscape before being appended.",
+      "deciding_files": [
+        "notices/LabNoticeRenderer.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-006",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "The only path calls edu.campus.sso.RoomAccessClient.checkCanViewSchedule first, but that client is not in the snapshot.",
+      "deciding_files": [
+        "booking/RoomScheduleService.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-008",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "TEST_ONLY",
+      "duplicate_of": null,
+      "rationale": "Integration test under src/test; the value is generated by the test itself.",
+      "deciding_files": [
+        "src/test/java/com/t35/synthetic/labs/BookingRepositoryIT.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-013",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-LAB-002",
+      "rationale": "Duplicate of T35-LAB-002 confirmed by a dynamic scan.",
+      "deciding_files": [
+        "security/LabSecurityConfig.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-014",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "Reported lines 88-93 do not exist in the snapshot file and the scan commit differs from the snapshot commit; the location cannot be verified.",
+      "deciding_files": []
+    }
+  ]
+}

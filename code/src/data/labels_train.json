@@ -1,0 +1,142 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "split": "train",
+  "note": "Train = the 12 organiser historical cases (tune on these only). Test = team findings, held out for reporting.",
+  "labels": [
+    {
+      "finding_id": "HIST-001",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "UPSTREAM_AUTH",
+      "duplicate_of": null,
+      "rationale": "Repository has no user check, but its only caller runs a service-layer access policy first.",
+      "deciding_files": [
+        "TimesheetRepository.java",
+        "TimesheetService.java",
+        "TimesheetAccessPolicy.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-002",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Sort column comes from a fixed server-side map and direction is an enum, so no request text reaches the SQL.",
+      "deciding_files": [
+        "TripReportRepository.java",
+        "SortResolver.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-003",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Path is normalised first and then checked to stay inside the base folder before the file is opened.",
+      "deciding_files": [
+        "ContractFileReader.java",
+        "ContractPathResolver.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-004",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Every user-controlled field is HTML-encoded in a mapper before it reaches the renderer.",
+      "deciding_files": [
+        "CommentPageRenderer.java",
+        "CommentViewMapper.java",
+        "HtmlEncoder.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-005",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "The logged object masks its account number in toString(), which is how the logger prints it.",
+      "deciding_files": [
+        "PointsRedemptionService.java",
+        "Member.java",
+        "AccountMask.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-006",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "One value is bound but the search term is concatenated, and a length check does not neutralise SQL.",
+      "deciding_files": [
+        "SupplierRepository.java",
+        "SupplierSearchValidator.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-007",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "Redirect target is checked by prefix or substring, which an attacker host can bypass.",
+      "deciding_files": [
+        "AlumniLoginController.java",
+        "ReturnChecker.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-008",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "The password literal is the credential used at runtime; the externalised-config class is never used.",
+      "deciding_files": [
+        "MailSessionConfig.java",
+        "MailCredentialsProperties.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-009",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "Upload is checked by client file name only, the name is kept, and it is stored in a served folder.",
+      "deciding_files": [
+        "PhotoStorage.java",
+        "PhotoNameCheck.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-010",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "Protection depends on a setting whose per-environment value is not available.",
+      "deciding_files": [
+        "KioskEnrollmentController.java",
+        "KioskAuthConfig.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-011",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "A permission check runs, but its library source is missing, so ownership and timeout behaviour are unknown.",
+      "deciding_files": [
+        "ReservationService.java",
+        "ReservationRepository.java"
+      ]
+    },
+    {
+      "finding_id": "HIST-012",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "The sanitiser library and its policy are not available, so allowed tags cannot be verified.",
+      "deciding_files": [
+        "AnnouncementRenderer.java",
+        "SanitizerConfig.java"
+      ]
+    }
+  ]
+}

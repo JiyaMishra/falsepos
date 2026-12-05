@@ -1,0 +1,11 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "repository_name": "lab-scheduler",
+  "application_id": "APP-T35-LAB",
+  "commit": "c95f03a7e1b84d26f0a3c7e9d15b2864a0e7f3c1",
+  "branch": "main",
+  "captured_at": "2026-11-22T11:15:00Z",
+  "language": "java",
+  "build_tool": "maven",
+  "description": "Room and instrument booking, sample uploads and instrument telemetry for a fictional university lab."
+}

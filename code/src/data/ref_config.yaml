@@ -1,0 +1,56 @@
+# team-created synthetic (T35)
+# Reference-score configuration (plan task 2.5, PDF core requirement 7b).
+#
+# Reference score (0-100) = sum of factor contributions + penalties, clamped to 0..100.
+# It measures how complete, traceable and checkable the cited evidence is,
+# whichever way the verdict goes. It is decision support, not approval.
+# Tuned on labels_train.json only.
+
+version: "1.0.0"
+score: reference
+label: "Evidence quality"
+explanation: "How complete and checkable the cited evidence is. High means a reviewer can verify every claim quickly."
+
+factors:
+  - key: citations_resolve
+    label: "Every citation points at real code"
+    weight: 30
+    explanation: "Share of cited file:line references that exist in the snapshot and contain the quoted construct."
+  - key: path_complete
+    label: "Routes traced end to end"
+    weight: 25
+    explanation: "Share of routes traced from an entry point all the way to the flagged line with no gaps."
+  - key: entry_point_identified
+    label: "Entry point found"
+    weight: 15
+    explanation: "At least one concrete entry point (endpoint, filter, job, main) was identified, or it was shown that none exists."
+  - key: evidence_variety
+    label: "Different kinds of evidence"
+    weight: 15
+    explanation: "Evidence comes from more than one source: code, configuration, manifest, inventory."
+  - key: context_verified
+    label: "Scan context confirmed"
+    weight: 15
+    explanation: "Share of commit, branch, profile, inventory and location checks that passed."
+
+penalties:
+  open_unknown:
+    label: "Open questions"
+    per_item: -8
+    cap: -32
+    explanation: "Each fact the verdict depends on that the snapshot does not contain."
+  unresolved_citation:
+    label: "Citation that does not resolve"
+    per_item: -15
+    cap: -45
+    explanation: "A cited file, method or line that does not exist. Should never happen; shown loudly if it does."
+
+evidence_requirements:
+  likely_false_positive:
+    - "At least one matched catalogue rule with file:line evidence"
+    - "Every route listed with the protection it passes, or proof there are no routes"
+  likely_valid:
+    - "One fully resolved route from an entry point to the flagged line with no protection"
+  needs_manual_review:
+    - "The exact missing class, configuration or fact"
+    - "The one fact that would change the verdict"

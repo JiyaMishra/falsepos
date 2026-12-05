@@ -1,0 +1,12 @@
+# Pinned runtime + test dependencies. Licences are listed in the README.
+fastapi==0.115.6        # MIT
+starlette==0.41.3       # BSD-3-Clause (via fastapi)
+uvicorn==0.34.0         # BSD-3-Clause
+pydantic==2.10.4        # MIT
+pydantic_core==2.27.2   # MIT
+anyio==4.8.0            # MIT
+httpx==0.28.1           # BSD-3-Clause (FastAPI TestClient)
+PyYAML==6.0.2           # MIT
+javalang==0.13.0        # MIT (Java 8 parser; regex fallback for newer syntax)
+six==1.17.0             # MIT (javalang dependency)
+pytest==8.3.4           # MIT

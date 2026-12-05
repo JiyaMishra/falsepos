@@ -1,0 +1,350 @@
+# team-created synthetic (T35)
+# False-positive rule catalogue (plan task 2.4, PDF core requirements 5 and 6).
+#
+# Every rule belongs to one of the seven families. A rule only "matches" when ALL of its
+# required_evidence is found in the code/config/inventory, and it is overturned when ANY
+# disqualifying_evidence is found. Each match must cite file:line evidence; the assumptions
+# listed here are shown to the reviewer every time the rule is used.
+#
+# applies_to_cwe: list of CWE numbers, or ["*"] for any. excludes_cwe removes CWEs from "*".
+# weights:
+#   support:        points this rule can add to FP confidence when it matches (scaled by evidence strength)
+#   contradiction:  points removed for each piece of disqualifying evidence found
+# Weights are tuned on labels_train.json only.
+
+version: "1.0.0"
+families:
+  DEAD_CODE: "The flagged code cannot be reached from any entry point."
+  TEST_ONLY: "The flagged code or dependency only exists in tests and is not shipped."
+  SANITIZED_INPUT: "Untrusted input is validated, encoded, allowlisted or bound before it reaches the flagged line."
+  EXTERNALIZED_SECRET: "What looks like a hard-coded secret is actually read from configuration at runtime."
+  UPSTREAM_AUTH: "An authentication or authorization control runs on every path before the flagged code."
+  DEPENDENCY_MISMATCH: "The vulnerable library version is not the one declared, or the library is not used at all."
+  NON_EXPLOITABLE_CONFIG: "The flagged code is switched off in the deployed configuration."
+
+rules:
+  # ------------------------------------------------------------------ DEAD_CODE
+  - id: FP-DEAD-001
+    family: DEAD_CODE
+    title: No route reaches the flagged code
+    description: >
+      No entry point (controller, filter, scheduled job, listener, main) has a call path to the
+      flagged method, and the class is not registered with the framework.
+    applies_to_cwe: ["*"]
+    excludes_cwe: ["798", "259", "321", "1395"]   # a committed secret or dependency is a risk even if unused
+    required_evidence:
+      - id: no_inbound_paths
+        description: Path enumeration finds zero routes from any entry point to the flagged method.
+      - id: not_framework_managed
+        description: The class has no stereotype annotation (@Component, @Service, @Repository, @Controller, @Configuration) and is not returned by any @Bean method.
+    disqualifying_evidence:
+      - id: reflective_reference
+        description: The class or method name appears in a string, config file, Class.forName, ServiceLoader or META-INF entry.
+      - id: unresolved_callers
+        description: Some call sites could not be resolved, so a route might exist that we cannot see.
+      - id: public_library_api
+        description: The class is part of a published library module that other repositories may call.
+    assumptions:
+      - The repository snapshot contains every module that is deployed with this code.
+      - No other repository imports this class.
+    weights: {support: 30, contradiction: 25}
+
+  # ------------------------------------------------------------------ TEST_ONLY
+  - id: FP-TEST-001
+    family: TEST_ONLY
+    title: Flagged code lives only in test sources
+    description: The flagged file is under a test source root and is not referenced from main sources.
+    applies_to_cwe: ["*"]
+    required_evidence:
+      - id: test_source_root
+        description: File path is under src/test/, test/, tests/, or the file name ends in Test, Tests or IT.
+    disqualifying_evidence:
+      - id: referenced_from_main
+        description: A class under main sources imports or calls the flagged test class.
+      - id: test_jar_published
+        description: The build manifest publishes a test-jar or test fixtures artifact.
+    assumptions:
+      - Test sources are not packaged into the deployed artifact (standard Maven/Gradle layout).
+    weights: {support: 30, contradiction: 25}
+
+  - id: FP-TEST-002
+    family: TEST_ONLY
+    title: Vulnerable dependency is declared with test scope only
+    description: The flagged dependency is declared only in a test configuration of the manifest.
+    applies_to_cwe: ["1395", "1104", "937"]
+    required_evidence:
+      - id: test_scope_declaration
+        description: Manifest declares the dependency with <scope>test</scope>, testImplementation or devDependencies.
+    disqualifying_evidence:
+      - id: also_runtime_scope
+        description: The same dependency is also declared in a compile/runtime scope.
+      - id: imported_from_main
+        description: A main-source file imports a package of the dependency.
+    assumptions:
+      - Test-scoped dependencies are not on the production classpath.
+    weights: {support: 30, contradiction: 25}
+
+  # ------------------------------------------------------------------ SANITIZED_INPUT
+  - id: FP-SAN-001
+    family: SANITIZED_INPUT
+    title: Dynamic identifier comes from a server-side allowlist
+    description: The value concatenated at the sink is produced by a fixed map/enum/switch, not by the request.
+    applies_to_cwe: ["89", "601", "22"]
+    required_evidence:
+      - id: allowlist_on_every_path
+        description: On every path, the sink value is the output of a lookup in a constant collection with a constant fallback.
+    disqualifying_evidence:
+      - id: raw_value_fallback
+        description: The lookup returns the caller's input when no key matches.
+      - id: path_without_allowlist
+        description: At least one path reaches the sink without going through the allowlist.
+    assumptions:
+      - The allowlist collection is not modified at runtime.
+    weights: {support: 30, contradiction: 30}
+
+  - id: FP-SAN-002
+    family: SANITIZED_INPUT
+    title: Query uses bind parameters only
+    description: The SQL text is constant (or built only from constants) and all untrusted values are bound with placeholders.
+    applies_to_cwe: ["89"]
+    required_evidence:
+      - id: constant_sql
+        description: The SQL argument at the execution call is composed only of fixed text.
+      - id: values_bound
+        description: The query uses placeholders and accepts values as separate bind arguments.
+    disqualifying_evidence:
+      - id: concatenation_in_sql
+        description: The SQL text includes a value whose origin could not be resolved.
+      - id: request_value_in_sql
+        description: A value traced from a request entry point reaches the SQL text directly.
+    assumptions:
+      - The JDBC driver performs standard parameter binding.
+    weights: {support: 30, contradiction: 35}
+
+  - id: FP-SAN-003
+    family: SANITIZED_INPUT
+    title: Path is canonicalised and contained before file access
+    description: The path is normalised/canonicalised and checked to stay under a base directory before the file API call.
+    applies_to_cwe: ["22", "23", "73"]
+    required_evidence:
+      - id: canonicalise_before_sink
+        description: normalize(), toRealPath() or getCanonicalPath() is applied to the resolved path.
+      - id: containment_check
+        description: A startsWith(base) check on the canonical path rejects anything outside the base directory before the sink.
+    disqualifying_evidence:
+      - id: string_replacement_only
+        description: The only protection is string replacement or blocklisting of "../" sequences.
+      - id: check_after_sink
+        description: The containment check runs after the file is opened.
+    assumptions:
+      - The base directory itself is not attacker-controlled.
+    weights: {support: 30, contradiction: 35}
+
+  - id: FP-SAN-004
+    family: SANITIZED_INPUT
+    title: Every untrusted field is HTML-encoded before the sink
+    description: Each untrusted string written to HTML passes through a known encoder.
+    applies_to_cwe: ["79", "80"]
+    required_evidence:
+      - id: encoder_on_every_field
+        description: Every non-constant string appended at the sink is wrapped in a recognised encoder (HtmlUtils.htmlEscape, Encode.forHtml, a local escaper whose body replaces < > & " ').
+    disqualifying_evidence:
+      - id: unencoded_field
+        description: At least one untrusted string is appended without an encoder.
+      - id: unknown_sanitizer
+        description: The encoder or sanitizer is an external class whose implementation is not available.
+    assumptions:
+      - Values are written into element content or quoted attributes, not into script or URL contexts.
+    weights: {support: 30, contradiction: 35}
+
+  - id: FP-SAN-005
+    family: SANITIZED_INPUT
+    title: Logged object masks its sensitive fields
+    description: The object passed to the logger overrides toString() to mask or omit sensitive fields.
+    applies_to_cwe: ["532", "312"]
+    required_evidence:
+      - id: masking_tostring
+        description: The logged type overrides toString() and the override does not emit the sensitive fields in clear.
+    disqualifying_evidence:
+      - id: field_logged_directly
+        description: A sensitive field or accessor is passed to the logger directly.
+      - id: structured_serialisation
+        description: The logger is configured to serialise objects field by field (e.g. JSON encoder) instead of toString().
+    assumptions:
+      - The logging framework renders {} placeholders with toString().
+    weights: {support: 25, contradiction: 35}
+
+  - id: FP-SAN-006
+    family: SANITIZED_INPUT
+    title: Upload is content-checked, renamed and stored outside the web root
+    description: The upload type is decided from content, the stored name is generated by the server, and storage is not served statically.
+    applies_to_cwe: ["434"]
+    required_evidence:
+      - id: content_type_check
+        description: File type is decided from magic bytes, not from the client file name or Content-Type.
+      - id: server_generated_name
+        description: The stored file name is generated server-side (e.g. UUID) with a fixed extension.
+    disqualifying_evidence:
+      - id: client_name_kept
+        description: The client-supplied file name or extension is used for storage.
+      - id: served_location
+        description: The storage directory is under a static resource location.
+    assumptions:
+      - The storage directory is not exposed by a web server outside this application.
+    weights: {support: 30, contradiction: 35}
+
+  - id: FP-SAN-007
+    family: SANITIZED_INPUT
+    title: Redirect target is checked against an exact host allowlist
+    description: The redirect URL is parsed and its host compared with an exact allowlist; unparseable targets are rejected.
+    applies_to_cwe: ["601"]
+    required_evidence:
+      - id: parsed_host_compare
+        description: The target is parsed with URI/URL and getHost() is compared with a constant or configured set using equality.
+    disqualifying_evidence:
+      - id: prefix_or_substring_check
+        description: The check uses startsWith, contains or endsWith on the raw string.
+    assumptions:
+      - The configured host list contains only hosts the organisation controls.
+    weights: {support: 30, contradiction: 35}
+
+  # ------------------------------------------------------------------ EXTERNALIZED_SECRET
+  - id: FP-SECRET-001
+    family: EXTERNALIZED_SECRET
+    title: Credential is injected from configuration with no literal fallback
+    description: The credential-like value is injected via @Value / environment / properties placeholder and no literal is committed.
+    applies_to_cwe: ["798", "259", "321"]
+    required_evidence:
+      - id: injected_placeholder
+        description: The value comes from @Value("${...}") or a ${...} placeholder in a config file.
+      - id: no_literal_default
+        description: The placeholder has no ":literal" default and the config files map it to an environment variable or secret reference.
+    disqualifying_evidence:
+      - id: literal_default
+        description: The placeholder has a non-empty literal default (${key:literal}).
+      - id: literal_in_config
+        description: A committed config file sets the key to a literal value.
+      - id: literal_used_elsewhere
+        description: A literal credential is passed to the same sink on another path.
+    assumptions:
+      - The runtime environment supplies the referenced variable from a secret store.
+    weights: {support: 35, contradiction: 40}
+
+  # ------------------------------------------------------------------ UPSTREAM_AUTH
+  - id: FP-AUTH-001
+    family: UPSTREAM_AUTH
+    title: Service-layer policy check on every path
+    description: Every path from an entry point to the flagged data access calls an authorization method first.
+    applies_to_cwe: ["862", "285", "639", "863"]
+    required_evidence:
+      - id: guard_on_every_path
+        description: Each enumerated path enforces authorization before the flagged call. An object-level policy must cover the same record.
+      - id: identity_from_principal
+        description: The identity checked comes from the authenticated principal, not from request parameters.
+    disqualifying_evidence:
+      - id: unguarded_path
+        description: At least one fully resolved path reaches the flagged code without the check.
+      - id: guard_implementation_missing
+        description: The authorization method belongs to a class that is not in the snapshot.
+      - id: guard_scope_unverified
+        description: The policy's record binding or its execution before the flagged operation cannot be established.
+      - id: guard_after_access
+        description: The check runs after the data has been read or changed.
+    assumptions:
+      - Framework dependency injection wires the policy shown (no alternative implementation).
+    weights: {support: 35, contradiction: 45}
+
+  - id: FP-AUTH-002
+    family: UPSTREAM_AUTH
+    title: HTTP security configuration or registered filter protects the route
+    description: A SecurityFilterChain rule or a registered servlet filter covering the entry point's URL enforces authentication/authorization.
+    applies_to_cwe: ["862", "285", "306", "639"]
+    required_evidence:
+      - id: matcher_covers_route
+        description: A requestMatchers(...)/addUrlPatterns(...) pattern matches the entry point URL and requires a role, authentication, or a filter that rejects unauthenticated calls.
+    disqualifying_evidence:
+      - id: permit_all_route
+        description: A more specific or earlier matcher permitAll()s the route and no filter covers it.
+      - id: conditional_rule
+        description: The protecting rule depends on a property whose value is not in the supplied configuration.
+    assumptions:
+      - The security configuration shown is the one loaded at runtime.
+      - Trust boundaries in the inventory (e.g. SSO gateway) are enforced as documented.
+    weights: {support: 35, contradiction: 45}
+
+  # ------------------------------------------------------------------ DEPENDENCY_MISMATCH
+  - id: FP-DEP-001
+    family: DEPENDENCY_MISMATCH
+    title: Declared version is outside the affected range
+    description: The manifest declares a version of the library that differs from the affected version reported.
+    applies_to_cwe: ["1395", "1104", "937"]
+    required_evidence:
+      - id: declared_version
+        description: The dependency manifest declares the library with an explicit version.
+      - id: version_differs
+        description: The declared version is not the reported affected version (and not in the same major line when the advisory names a major line).
+    disqualifying_evidence:
+      - id: version_matches
+        description: A compile or runtime dependency matches the reported affected version.
+      - id: managed_elsewhere
+        description: The version or production scope cannot be resolved from the available build files.
+    assumptions:
+      - The lock file or resolved dependency tree matches the declared version.
+      - The advisory does not also affect the newer version.
+    weights: {support: 35, contradiction: 45}
+
+  - id: FP-DEP-002
+    family: DEPENDENCY_MISMATCH
+    title: Library is neither declared nor imported
+    description: The reported library does not appear in any manifest, and no source file imports its packages.
+    applies_to_cwe: ["1395", "1104", "937"]
+    required_evidence:
+      - id: not_declared
+        description: No manifest in the snapshot declares the library.
+      - id: not_imported
+        description: No source file imports a package belonging to the library.
+    disqualifying_evidence:
+      - id: transitive_possible
+        description: A declared dependency could pull it in transitively and no resolved tree is available.
+    assumptions:
+      - All manifests of the deployed artifact are in the snapshot.
+    weights: {support: 30, contradiction: 30}
+
+  # ------------------------------------------------------------------ NON_EXPLOITABLE_CONFIG
+  - id: FP-CONF-001
+    family: NON_EXPLOITABLE_CONFIG
+    title: Flagged component is disabled in the deployed profile
+    description: The class is guarded by @Profile or @ConditionalOnProperty and the deployed configuration does not activate it.
+    applies_to_cwe: ["*"]
+    excludes_cwe: ["798", "259", "321", "1395"]
+    required_evidence:
+      - id: conditional_annotation
+        description: The class or bean method carries @Profile(...) or @ConditionalOnProperty(...).
+      - id: deployed_config_disables
+        description: The inventory deployment profile and/or committed properties for that profile leave the condition false.
+    disqualifying_evidence:
+      - id: profile_unknown
+        description: The inventory has no deployment profile, so the active profile cannot be verified.
+      - id: property_unset
+        description: The controlling property is not set in any supplied config and matchIfMissing is true or unknown.
+    assumptions:
+      - The deployment profile recorded in the inventory is the one actually running.
+      - Environment variables do not override the committed property.
+    weights: {support: 30, contradiction: 40}
+
+  - id: FP-CONF-002
+    family: NON_EXPLOITABLE_CONFIG
+    title: Framework setting neutralises the exposure in the deployed profile
+    description: A committed framework setting for the deployed profile prevents the behaviour the scanner describes.
+    applies_to_cwe: ["209", "215", "489", "200"]
+    required_evidence:
+      - id: neutralising_setting
+        description: A config file for the deployed profile sets a property that disables the exposure (e.g. server.error.include-message=never, spring.h2.console.enabled=false).
+    disqualifying_evidence:
+      - id: profile_unknown
+        description: The inventory has no deployment profile.
+      - id: enabled_in_deployed_profile
+        description: The deployed profile's config enables the exposure.
+    assumptions:
+      - The deployment profile recorded in the inventory is the one actually running.
+    weights: {support: 25, contradiction: 40}

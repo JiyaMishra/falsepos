@@ -1,0 +1,11 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "repository_name": "event-ticketing",
+  "application_id": "APP-T35-TIX",
+  "commit": "7e2b9d41c0a3f86e5b17d920c4a8e3f1b6d05a27",
+  "branch": "release/4.2",
+  "captured_at": "2026-11-21T14:30:00Z",
+  "language": "java",
+  "build_tool": "gradle",
+  "description": "Public event pages, checkout, ticket transfers and payment webhooks for a fictional venue group."
+}

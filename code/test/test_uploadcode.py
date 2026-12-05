@@ -1,0 +1,83 @@
+"""Zip code upload: safe reading, replace prompt, re-scan offer (never started automatically)."""
+
+import base64
+import io
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from proofpath.uploadcode import BadArchiveError, ZipUploadSnapshot
+
+
+def make_zip(files: dict, raw_names=False) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, t in files.items():
+            z.writestr(n, t)
+    return buf.getvalue()
+
+
+def test_reads_source_strips_top_folder_and_skips_secrets_and_junk():
+    data = make_zip({"app/src/A.java": "class A {}", "app/.env": "KEY=1", "app/server.pem": "x", "app/build/B.java": "b",
+                     "app/logo.png": "x", "app/pom.xml": "<p/>"})
+    s = ZipUploadSnapshot("app", data)
+    assert s.files() == ["pom.xml", "src/A.java"] and s.read("src/A.java") == "class A {}"
+    assert s.skipped["secret_like"] == 2 and s.skipped["other_type"] == 1
+
+
+@pytest.mark.parametrize("bad", ["../evil.java", "/abs/evil.java", "a/../../evil.java", "C:/x.java"])
+def test_unsafe_paths_are_refused(bad):
+    with pytest.raises(BadArchiveError):
+        ZipUploadSnapshot("x", make_zip({bad: "class E {}"}))
+
+
+def test_bad_inputs_are_refused():
+    with pytest.raises(BadArchiveError):
+        ZipUploadSnapshot("x", b"not a zip")
+    with pytest.raises(BadArchiveError):
+        ZipUploadSnapshot("bad name!", make_zip({"A.java": "a"}))
+    with pytest.raises(BadArchiveError):
+        ZipUploadSnapshot("x", make_zip({"logo.png": "x"}))
+    with pytest.raises(BadArchiveError):
+        ZipUploadSnapshot("x", b"0" * 30_000_001)
+
+
+def test_nothing_is_written_to_disk(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ZipUploadSnapshot("x", make_zip({"A.java": "class A {}"}))
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.fixture
+def client():
+    from proofpath.main import app
+    return TestClient(app)
+
+
+def post(client, name, data, replace=False):
+    return client.post("/api/code", json={"name": name, "content_base64": base64.b64encode(data).decode(), "replace": replace})
+
+
+def test_endpoint_conflict_replace_and_rescan_offer(client):
+    client.post("/api/demo")
+    fid = next(iter(client.get("/api/findings").json()))["finding_id"] if isinstance(client.get("/api/findings").json(), list) else None
+    zdata = make_zip({"x/A.java": "class A {}"})
+    r = post(client, "zip-test-repo", zdata)
+    assert r.status_code == 200 and r.json()["files"] == 1 and r.json()["replaced"] is False
+    assert r.json()["rescan_finding_ids"] == [] and "No findings use it" in r.json()["prompt"]
+    again = post(client, "zip-test-repo", zdata)
+    assert again.status_code == 409
+    assert post(client, "zip-test-repo", zdata, replace=True).json()["replaced"] is True
+    assert any(x["snapshot_id"] == "zip-test-repo" and x["kind"] == "uploaded zip" for x in client.get("/api/repos").json())
+
+
+def test_endpoint_rejects_bad_base64_and_bad_zip(client):
+    assert client.post("/api/code", json={"name": "q", "content_base64": "###"}).status_code == 400
+    assert post(client, "q", b"junk").status_code == 400
+
+
+def test_upload_never_starts_analysis():
+    import inspect
+    from proofpath import api
+    assert "start_analysis" not in inspect.getsource(api.upload_code) and "analyse(" not in inspect.getsource(api.upload_code)
