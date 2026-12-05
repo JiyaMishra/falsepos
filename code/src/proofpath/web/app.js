@@ -572,23 +572,34 @@ const SCORE_INFO = {
   fp_confidence: {name: "FP confidence", key: "FP confidence", marks: t => [t["likely_valid.max_fp_confidence"], t["likely_false_positive.min_fp_confidence"]]},
   reference: {name: "Evidence quality", key: "evidence quality", marks: t => [t["likely_false_positive.min_reference_score"]]},
 };
+const FACTOR_HELP = {
+  path_coverage: "Every way into the flagged line is a route. This is the share of routes that pass a protection for this kind of weakness. If the weakness is not decided by routes, the rule evidence is used instead.",
+  guard_strength: "How good the protection is. A full check scores 100%, a partial one 30%, one that could not be read 20%, none 0%.",
+  rule_support: "ProofPath keeps a catalogue of known safe patterns. This shows how much of the best matching pattern's required evidence was found in the code.",
+  scanner_limitation: "Some scanner rules are known to miss context, for example checking one method at a time instead of the whole route. This credits that when it explains the finding.",
+  history_support: "A past case with the same weakness was settled by the same deciding detail that is present here.",
+  contradiction: "Evidence that points against the false-positive idea. Each piece takes points off, up to a limit.",
+  unresolved_on_path: "A class, method or import on a route that is not in the code you gave. Each one takes points off, because the route cannot be fully checked.",
+  citations_resolve: "Every file and line quoted as evidence should exist in the code and really contain what is quoted. This is the share that do.",
+  path_complete: "The share of routes that were followed from an entry point all the way to the flagged line with no gaps.",
+  entry_point_identified: "At least one real entry point (an endpoint, filter, job or main method) was found, or it was shown that none exists.",
+  evidence_variety: "Evidence from more than one kind of source (code, configuration, build files, inventory) is easier to trust than evidence from one.",
+  context_verified: "Checks that the scan details match what was supplied: commit, branch, deployment profile, inventory record and flagged lines.",
+  open_unknown: "A fact the answer depends on that the code does not contain. Each one takes points off.",
+  unresolved_citation: "A quoted file, method or line that does not exist. This should never happen, so it is shown clearly if it does.",
+};
 function waterfall(b, thresholds) {
-  const info = SCORE_INFO[b.name], marks = info.marks(thresholds || {});
-  let run = b.base;
-  const line = (label, weight, applied, pts, from, to, cls, tip) => {
-    const lo = Math.max(0, Math.min(from, to)), hi = Math.min(100, Math.max(from, to));
-    return `<div class="wf-row" title="${esc(tip || "")}"><span class="wf-label">${esc(label)}</span>
-      <span class="wf-track">${marks.map(m => `<i class="wf-mark" style="left:${m}%"></i>`).join("")}<i class="wf-bar ${cls}" style="left:${lo}%;width:${Math.max(hi - lo, pts ? 0.6 : 0)}%"></i></span>
-      <span class="wf-w">${weight}</span><span class="wf-a">${applied}</span><span class="wf-p">${pts > 0 ? "+" : ""}${Math.round(pts * 100) / 100}</span></div>`;
-  };
-  const rows = [...b.factors, ...b.penalties].map(f => {
-    const from = run; run += f.contribution;
-    return line(f.label, f.weight, `${Math.round(f.value * 100)}%`, f.contribution, from, run, f.contribution >= 0 ? "pos" : "neg", f.explanation);
-  });
-  const notes = [...b.factors, ...b.penalties].filter(f => f.explanation).map(f => `<li><b>${esc(f.label)}:</b> ${esc(f.explanation)}</li>`).join("");
-  return `<div class="wf"><div class="wf-row wf-head"><span class="wf-label">Factor</span><span class="wf-track small muted">0 ─ 100${marks.length ? ` (dashed: thresholds ${marks.join(", ")})` : ""}</span><span class="wf-w">Weight</span><span class="wf-a">Applied</span><span class="wf-p">Points</span></div>
-    ${rows.join("")}${line("Total", "", "", b.total, 0, b.total, "tot", "Sum of the points above, kept between 0 and 100")}</div>
-    <details class="small"><summary>What each line means</summary><ul>${notes}</ul></details>`;
+  const all = [...b.factors, ...b.penalties];
+  const num = n => (Math.round(n * 100) / 100);
+  const rows = all.map(f => {
+    const help = FACTOR_HELP[f.key] || (f.key.startsWith("unverified_") ? "Scan information that could not be matched to the code or the inventory. A fixed number of points is taken off." : "");
+    const pts = `${f.contribution > 0 ? "+" : ""}${num(f.contribution)}`;
+    const how = f.contribution < 0 ? `Takes off ${num(-f.contribution)} points.` : `Weight ${f.weight} × ${Math.round(f.value * 100)}% applied = ${pts} points.`;
+    return `<details class="wf-item"><summary><span class="wf-label">${esc(f.label)}</span><span class="wf-p ${f.contribution < 0 ? "neg" : "pos"}">${pts}</span></summary>
+      <div class="wf-body">${help ? `<p><b>What it means:</b> ${esc(help)}</p>` : ""}${f.explanation ? `<p><b>Here:</b> ${esc(f.explanation)}</p>` : ""}<p class="small muted">${esc(how)}</p></div></details>`;
+  }).join("");
+  return `<div class="wf">${rows}<div class="wf-total"><span class="wf-label">Total</span><span class="wf-p">${num(b.total)} / 100</span></div>
+    <p class="small muted">Open any line to see what it means. The total is the points added up, kept between 0 and 100.</p></div>`;
 }
 function classification(v, basis) {
   const t = v.thresholds, fp = v.fp_confidence.total, ref = v.reference.total;
@@ -613,7 +624,7 @@ const scoreChip = (b, which, thresholds) => { const s = PPJ.scoreBar(b.total, th
     <span class="sbtrack" role="img" aria-label="${esc(SCORE_INFO[which].name)} ${b.total} out of 100"><i class="sbfill" style="width:${s.percent}%"></i>${s.marker == null ? "" : `<i class="sbmark" style="left:${s.marker}%"></i>`}</span>
     <button class="ghost small" data-explain="${which}">Why?</button></span>`; };
 SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-receipt"><h2>Score receipts</h2>
-  <p class="small muted">Every point comes from a listed factor with a fixed weight (configurable). Hover a line for the reason.</p>
+  <p class="small muted">Every point comes from a listed factor with a fixed weight. Open a line to see what it means.</p>
   <div class="grid g2"><div><h3>${term("FP confidence")}: ${d.verdict.fp_confidence.total}</h3>${waterfall(d.verdict.fp_confidence, d.verdict.thresholds)}</div>
   <div><h3>${term("Evidence quality", "evidence quality")}: ${d.verdict.reference.total}</h3>${waterfall(d.verdict.reference, d.verdict.thresholds)}</div></div>
   <h3>How the recommendation follows from the scores</h3>${classification(d.verdict, d.decision_basis)}</section>`,
