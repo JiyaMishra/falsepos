@@ -116,8 +116,8 @@ class CodeUpload(BaseModel):
 
 @router.get("/code/policy")
 def upload_code_policy():
-    from proofpath.localcode import MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
-    from proofpath.uploadcode import MAX_TOTAL_BYTES, MAX_ZIP_BYTES
+    from proofpath.ingest.localcode import MAX_FILE_BYTES, MAX_FILES, SECRET_NAMES, SKIP_DIRS
+    from proofpath.ingest.uploadcode import MAX_TOTAL_BYTES, MAX_ZIP_BYTES
     return {
         "skip_dirs": sorted(SKIP_DIRS), "secret_names": SECRET_NAMES.pattern,
         "max_file_bytes": MAX_FILE_BYTES, "max_files": MAX_FILES,
