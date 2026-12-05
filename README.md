@@ -23,7 +23,20 @@ The workbench shows the recommendation, its score breakdowns, clickable source c
 
 ## Architecture
 
-![ProofPath flow from upload and validation to static analysis, reviewer decision, and evidence export](artifacts/arch/proofpath.svg)
+![ProofPath architecture: ingestion, context enrichment, repository analysis, rules engine, scoring, reviewer workflow and report generation](artifacts/arch/proofpath-architecture.jpg)
+
+<details>
+<summary>More diagrams: components, classes, domain model and the analyse-and-review sequence</summary>
+
+![Component diagram](artifacts/arch/component-diagram.jpg)
+
+![Engine class diagram](artifacts/arch/class-diagram.jpg)
+
+![Domain model](artifacts/arch/domain-model.jpg)
+
+![Analyse and review sequence](artifacts/arch/sequence-diagram.jpg)
+
+</details>
 
 The browser applies source-folder filters before transmission. FastAPI validates uploads and matches findings to snapshots. The deterministic Python engine traces code paths, checks the rule catalogue, and records how each score was calculated. See the [architecture notes](docs/architecture.md) for the package layout and data flow.
 
