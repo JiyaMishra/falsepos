@@ -129,6 +129,15 @@ const HINTS = {
   repos: "These are read-only copies of the code. Tick the ones you want checked, then press <b>Analyse selected</b>.",
   audit: "Every decision and action is recorded here, in order, and cannot be changed without it showing.",
 };
+/* ---------------------------------------------------------------- progress bar (Load, Analyse, Review, Export) */
+function journeyHtml(d) {
+  return `<ol class="jsteps">${PPJ.steps(d).map(s => `<li class="jstep ${s.state}"${s.state === "now" ? ' aria-current="step"' : ""}><span class="jdot">${s.state === "done" ? "✓" : s.number}</span>${esc(s.label)}</li>`).join("")}</ol>`;
+}
+async function refreshJourney() {
+  const n = $("#journey");
+  try { const d = await api("/api/dashboard"); n.innerHTML = journeyHtml(d); n.hidden = false; }
+  catch (e) { n.hidden = true; }
+}
 /* ---------------------------------------------------------------- router */
 const VIEWS = {};
 async function route() {
@@ -138,6 +147,7 @@ async function route() {
   route.params = new URLSearchParams(query || "");
   const view = VIEWS[name] ? name : "dashboard";
   setHint(HINTS[view] || "");
+  refreshJourney();
   $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === (view === "finding" ? "workbench" : view)));
   const main = $("#view");
   main.innerHTML = loading();
@@ -161,7 +171,7 @@ VIEWS.dashboard = async main => {
         <button id="w-up">Upload my own file</button><button class="ghost" id="w-tour">Show me around</button></div>
       <h3 style="margin-top:22px">What the three colours mean</h3>
       <div class="legend">${Object.keys(VERDICT).map(k => `<div>${badge(k)}<div style="margin-top:6px">${esc(VERDICT[k].action)}</div></div>`).join("")}</div></section>`;
-    $("#w-demo").onclick = loadDemo; $("#w-up").onclick = () => $("#file").click(); $("#w-tour").onclick = () => tour(0);
+    $("#w-demo").onclick = loadDemo; $("#w-up").onclick = () => $("#file").click(); $("#w-tour").onclick = () => startTour("tour");
     return;
   }
   if (!d.analysed) {
@@ -169,9 +179,16 @@ VIEWS.dashboard = async main => {
     main.innerHTML = `<div class="card empty"><div class="big">${d.total} findings loaded, none checked yet</div><p class="sub">Press the button and ProofPath will follow every route to each flagged line.</p><button class="primary cta" id="an">Analyse all</button></div>`; $("#an").onclick = async () => { await runAnalysis(); route(); }; return; }
   setHint("Analysis is done. Start with the <b>amber</b> and <b>red</b> cards: click one to see its list, or click a row below.");
   const v = d.by_verdict, t = d.time_saved_estimate;
+  d.queue = PPJ.queueOrder(d.queue);
+  const na = PPJ.nextAction(d), sp = PPJ.split(v);
+  const nextCard = `<div class="grid g2" id="tour-next" style="margin-bottom:14px"><section class="card next"><div class="small muted">Next best action</div>
+      <h2>${esc(na.title)}</h2><p class="sub">${esc(na.text)}</p><button class="primary" id="next-go">${esc(na.button)}</button></section>
+    <section class="card"><div class="small muted">Where the findings stand</div><div class="splitbar" role="img" aria-label="${sp.map(s => `${s.count} ${VERDICT[s.key].text}`).join(", ")}">${sp.map(s => `<span class="v-${s.key}" style="flex:${s.count}"></span>`).join("")}</div>
+      <div class="legend-row">${sp.map(s => `<span class="small">${badge(s.key)} ${s.count}</span>`).join(" ")}</div>
+      <p class="small muted">Nothing is closed until a person decides.</p></section></div>`;
   const bars = obj => { const max = Math.max(...Object.values(obj), 1); return Object.entries(obj).map(([k, n]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${Math.round(220 * n / max)}px"></i><b>${n}</b></div>`).join(""); };
   main.innerHTML = `<h1>Summary</h1><p class="sub">${d.analysed} of ${d.total} findings analysed. Analyst sign-off pending for ${d.awaiting_review} findings.</p>
-  <div class="grid g3" id="tour-verdicts">${Object.keys(VERDICT).map(k => `<a class="card click vcard v-${k}" href="#/workbench?verdict=${k}" style="text-decoration:none;color:inherit">
+  ${nextCard}<div class="grid g3" id="tour-verdicts">${Object.keys(VERDICT).map(k => `<a class="card click vcard v-${k}" href="#/workbench?verdict=${k}" style="text-decoration:none;color:inherit">
       <div>${badge(k)}</div><div class="big">${v[k] || 0}</div><div class="small muted">${VERDICT[k].hint}</div><div class="small" style="margin-top:6px"><b>What to do:</b> ${esc(VERDICT[k].action)}</div></a>`).join("")}
     <div class="card"><div class="muted small">Analyst time saved <span class="pill">estimate</span></div><div class="big">${t.hours_saved} h</div>
       <details class="small"><summary>How this is estimated</summary><ul>${t.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>
@@ -187,6 +204,7 @@ VIEWS.dashboard = async main => {
   ${d.load_errors.length ? `<div class="card" style="margin-top:14px"><h2>Rows that could not be loaded (${d.load_errors.length})</h2><ul class="small">${d.load_errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
   <p class="disclaimer">Scores are decision support, not approval.</p>`;
   $$("tr.row", main).forEach(tr => tr.onclick = () => { location.hash = `#/finding/${tr.dataset.id}`; });
+  $("#next-go").onclick = () => na.action === "demo" ? loadDemo() : na.action === "analyse" ? runAnalysis().then(route) : (location.hash = na.href);
 };
 
 /* ---------------------------------------------------------------- start */
@@ -477,7 +495,10 @@ function explainHtml(d, which) {
   return `<h3 style="margin-top:0">${term(info.name, info.key)}: ${b.total} / 100</h3>${waterfall(b, v.thresholds)}
     <p class="disclaimer">Scores are decision support, not approval.</p>`;
 }
-const scoreChip = (b, which) => `<span class="chip">${esc(SCORE_INFO[which].name)} <b>${b.total}</b>/100 <button class="ghost small" data-explain="${which}">Explain this</button></span>`;
+const scoreChip = (b, which, thresholds) => { const s = PPJ.scoreBar(b.total, thresholds, which === "fp_confidence" ? "fp" : "ref");
+  return `<span class="chip scorebar"><span>${esc(SCORE_INFO[which].name)} <b>${b.total}</b>/100</span>
+    <span class="sbtrack" role="img" aria-label="${esc(SCORE_INFO[which].name)} ${b.total} out of 100"><i class="sbfill" style="width:${s.percent}%"></i>${s.marker == null ? "" : `<i class="sbmark" style="left:${s.marker}%"></i>`}</span>
+    <button class="ghost small" data-explain="${which}">Why?</button></span>`; };
 SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-receipt"><h2>Score receipts</h2>
   <p class="small muted">Every point comes from a listed factor with a fixed weight (configurable). Hover a line for the reason.</p>
   <div class="grid g2"><div><h3>${term("FP confidence")}: ${d.verdict.fp_confidence.total}</h3>${waterfall(d.verdict.fp_confidence, d.verdict.thresholds)}</div>
@@ -485,7 +506,7 @@ SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-
   <h3>How the recommendation follows from the scores</h3>${classification(d.verdict, d.decision_basis)}
   <p class="disclaimer"><b>Scores are decision support, not approval.</b></p></section>`,
   d => {
-    $("#scores").innerHTML = scoreChip(d.verdict.fp_confidence, "fp_confidence") + scoreChip(d.verdict.reference, "reference");
+    $("#scores").innerHTML = scoreChip(d.verdict.fp_confidence, "fp_confidence", d.verdict.thresholds) + scoreChip(d.verdict.reference, "reference", d.verdict.thresholds);
   }]);
 document.addEventListener("click", async e => {
   const btn = e.target.closest("[data-explain]");
@@ -635,30 +656,58 @@ d => {
   };
 }]);
 
-/* ---------------------------------------------------------------- guided tour (first visit; "Take the tour" any time) */
-const TOUR = [
-  {title: "Welcome to ProofPath", text: "Security scanners raise many alarms that turn out to be harmless. ProofPath reads the code behind each alarm and shows the evidence for and against it, so a person can decide quickly. It recommends; it never closes anything.", at: "#btn-demo", go: null},
-  {title: "1. Load the demo", text: "One click loads the team-made synthetic examples (plus the official cases, if their data zip is installed) and analyses them all. Or upload your own scanner export (JSON or CSV).", at: "#btn-demo", go: null},
-  {title: "2. Three colours, one sentence", text: "Green = likely false positive, amber = needs review, red = likely valid. Each finding gets one plain sentence: why, and what would change it.", at: "#tour-verdicts", go: "#/dashboard"},
-  {title: "3. Open a finding", text: "The findings list is ordered by risk (severity × uncertainty). Click a row, or use j / k and Enter. Every score has an 'Explain this' button showing exactly where each point came from.", at: "#nav-workbench", go: null},
-  {title: "4. Decide and keep a record", text: "On a finding, accept, override or ask for more review (keys a / o / n). Type your name first: decisions are signed by a person. Every decision is signed, chained in the audit trail, and exportable as a print-ready report.", at: "#btn-keys", go: null},
+/* ---------------------------------------------------------------- guided tour: spotlight "Show me" mode and the four-case demo script */
+const TOUR_BASE = [
+  {title: "Welcome to ProofPath", text: "Security scanners raise many alarms that turn out to be harmless. ProofPath reads the code behind each alarm and shows the evidence for and against it. A person always decides."},
+  {title: "1. Load the data", text: "One click loads the practice findings (and the official cases if their zip is installed) and analyses them. You can also upload your own JSON or CSV.", at: "#btn-demo", go: "#/dashboard"},
+  {title: "2. Your progress bar", text: "This bar shows where you are: Load, Analyse, Review, Export. It moves on as you work, so you are never lost.", at: "#journey", go: "#/dashboard"},
 ];
+function tourSteps(rows) {
+  const steps = TOUR_BASE.slice();
+  const by = v => (rows || []).find(r => r.verdict === v && !r.duplicate_of);
+  if (!rows || !rows.length) return steps.concat([{title: "Load data to continue", text: "Press Load demo data, then choose Show me again to see a false positive, a valid finding, an inconclusive case, the override, the audit trail and the export."}]);
+  const fp = by("LIKELY_FALSE_POSITIVE"), valid = by("LIKELY_VALID"), nmr = by("NEEDS_MANUAL_REVIEW");
+  steps.push({title: "3. Your summary", text: "Green, amber and red show how the findings split. The 'Next best action' card tells you the one thing to do now.", at: "#tour-verdicts", go: "#/dashboard"});
+  if (fp) steps.push({title: `4. A likely false positive (${fp.finding_id})`, text: "The scanner flagged this, but the evidence shows the code is protected. Read the coloured box, then the proof below it.", at: "#tour-verdict", go: `#/finding/${fp.finding_id}`});
+  if (valid) steps.push({title: `5. A likely valid finding (${valid.finding_id})`, text: "Here a real route reaches the flagged line with no protection. The routes list shows each path and whether it is guarded.", at: "#tour-paths", go: `#/finding/${valid.finding_id}`});
+  if (nmr) steps.push({title: `6. An inconclusive case (${nmr.finding_id})`, text: "Key facts are missing, so ProofPath will not guess. It names what is missing and what would change the answer.", at: "#tour-flip", go: `#/finding/${nmr.finding_id}`});
+  steps.push({title: "7. Override and record your decision", text: "Type your name, then accept, override or ask for more review. Your decision is signed and added to the record.", at: "#tour-review"});
+  steps.push({title: "8. The audit trail", text: "Every action is listed in order. Each entry carries a fingerprint of the one before it, so edits would show.", at: "#view", go: "#/audit"});
+  steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${(fp || valid || nmr).finding_id}`});
+  return steps;
+}
+function scriptSteps(rows) {
+  const cases = PPJ.pickDemoCases(rows);
+  if (!cases.length) return tourSteps([]);
+  const steps = cases.map((c, i) => ({title: `Case ${i + 1} of ${cases.length}: ${c.label} (${c.id})`, text: c.why + " Read the answer, then check the proof.", at: "#tour-verdict", go: `#/finding/${c.id}`}));
+  steps.push({title: "Finish: decide and keep the record", text: "Record your decision on any case, then open the audit trail to see it.", at: "#tour-review"});
+  return steps;
+}
+let TOUR_STEPS = TOUR_BASE;
+async function startTour(mode = "tour") {
+  let rows = [];
+  try { rows = await api("/api/findings"); } catch (e) { rows = []; }
+  TOUR_STEPS = mode === "script" ? scriptSteps(rows) : tourSteps(rows);
+  tour(0);
+}
 function tour(step = 0) {
-  const t = $("#tour"), s = TOUR[step];
-  if (!s) { t.hidden = true; localStorage.setItem("pp-toured", "1"); $$(".tour-spot").forEach(x => x.classList.remove("tour-spot")); return; }
+  const t = $("#tour"), s = TOUR_STEPS[step];
+  const clear = () => { $$(".tour-spot").forEach(x => x.classList.remove("tour-spot")); document.body.classList.remove("touring"); };
+  if (!s) { t.hidden = true; localStorage.setItem("pp-toured", "1"); clear(); return; }
   if (s.go && !location.hash.startsWith(s.go)) { location.hash = s.go; }
   setTimeout(() => {
-    $$(".tour-spot").forEach(x => x.classList.remove("tour-spot"));
-    const el = $(s.at); if (el) { el.classList.add("tour-spot"); el.scrollIntoView({block: "nearest"}); }
-    t.innerHTML = `<div class="tour-box" role="dialog" aria-labelledby="tour-h"><div class="small muted">Step ${step + 1} of ${TOUR.length}</div>
+    clear();
+    const el = s.at && $(s.at); if (el) { el.classList.add("tour-spot"); document.body.classList.add("touring"); el.scrollIntoView({block: "center"}); }
+    t.innerHTML = `<div class="tour-box" role="dialog" aria-labelledby="tour-h"><div class="small muted">Step ${step + 1} of ${TOUR_STEPS.length}</div>
       <h2 id="tour-h">${esc(s.title)}</h2><p>${esc(s.text)}</p><div class="row-flex">
-      ${step ? `<button id="t-back">Back</button>` : ""}<button class="primary" id="t-next">${step === TOUR.length - 1 ? "Finish" : "Next"}</button>
-      <button class="ghost" id="t-skip">Skip tour</button></div></div>`;
+      ${step ? `<button id="t-back">Back</button>` : ""}<button class="primary" id="t-next">${step === TOUR_STEPS.length - 1 ? "Finish" : "Next"}</button>
+      <button class="ghost" id="t-skip">Skip</button></div></div>`;
     t.hidden = false;
-    $("#t-next").onclick = () => tour(step + 1); $("#t-skip").onclick = () => tour(TOUR.length);
+    $("#t-next").onclick = () => tour(step + 1); $("#t-skip").onclick = () => tour(TOUR_STEPS.length);
     if ($("#t-back")) $("#t-back").onclick = () => tour(step - 1);
     $("#t-next").focus();
-  }, s.go ? 400 : 0);
+  }, s.go ? 500 : 0);
 }
-$("#btn-tour").onclick = () => tour(0);
-window.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem("pp-toured")) tour(0); });
+$("#btn-tour").onclick = () => startTour("tour");
+$("#btn-script").onclick = () => startTour("script");
+window.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem("pp-toured")) startTour("tour"); });

@@ -97,7 +97,7 @@ a.btn:hover{background:var(--grey-bg)} button.chosen{box-shadow:inset 0 0 0 2px 
 /* tour */
 #tour{position:fixed;right:20px;bottom:20px;z-index:80} #tour[hidden]{display:none}
 .tour-box{background:#fff;border:2px solid var(--accent);border-radius:12px;padding:16px;width:min(380px,90vw);box-shadow:0 12px 36px rgba(0,0,0,.2)}
-.tour-spot{outline:3px solid var(--accent) !important;outline-offset:3px;border-radius:8px;box-shadow:0 0 0 8px rgba(37,87,214,.15)}
+.tour-spot{position:relative;z-index:70;outline:3px solid var(--accent) !important;outline-offset:3px;border-radius:8px;box-shadow:0 0 0 9999px rgba(20,22,30,.55);background:var(--card)}
 
 /* beginner help */
 #hint{background:var(--gold-bg);border-bottom:1px solid var(--gold);color:var(--ink);padding:9px 20px;font-size:14px} #hint[hidden]{display:none}
@@ -130,3 +130,18 @@ tr.applied td{background:var(--gold-bg)}
 .spin{border-color:#f3c5c8;border-top-color:var(--wf-red)}
 .foot{border-top:4px solid var(--gold)}
 h1,h2{color:#1a1a1a}
+
+#journey{background:#fff;border-bottom:1px solid var(--line);padding:8px 20px} #journey[hidden]{display:none}
+.jsteps{list-style:none;margin:0 auto;padding:0;display:flex;gap:8px;max-width:1240px;flex-wrap:wrap}
+.jstep{display:flex;align-items:center;gap:8px;flex:1;min-width:130px;color:var(--muted);font-size:13px}
+.jstep .jdot{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;background:var(--grey-bg);color:var(--muted)}
+.jstep.done .jdot{background:var(--accent);color:#fff} .jstep.now{color:var(--ink);font-weight:600}
+.jstep.now .jdot{background:#fff;color:var(--accent);border:2px solid var(--accent)}
+.next h2{margin:2px 0 4px}
+.splitbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:8px 0;background:var(--grey-bg)}
+.splitbar span{display:block}.splitbar .v-LIKELY_FALSE_POSITIVE{background:var(--green)}.splitbar .v-NEEDS_MANUAL_REVIEW{background:var(--amber)}.splitbar .v-LIKELY_VALID{background:var(--red)}
+.legend-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.scorebar{display:inline-flex;align-items:center;gap:8px}
+.sbtrack{position:relative;display:inline-block;width:110px;height:10px;border-radius:5px;background:var(--grey-bg);overflow:visible}
+.sbfill{display:block;height:100%;border-radius:5px;background:#5b6470}
+.sbmark{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink)}
