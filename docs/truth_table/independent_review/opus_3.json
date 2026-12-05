@@ -1,0 +1,142 @@
+[
+  {
+    "case": "CASE-011",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.85,
+    "deciding_detail": "InvoiceService.updateLineItems (@Transactional) loads the invoice with SELECT ... FOR UPDATE, calls InvoiceOwnershipVerifier.verifyCanModify(caller, invoice) which requires same organization AND (owner OR ROLE_BILLING_ADMIN), and only then calls replaceLineItems. The caller identity comes from the authenticated JWT (sub, org_id), not from the request.",
+    "key_evidence": [
+      "03_source_code/CASE-011/InvoiceRepository.java replaceLineItems L28-35 (flagged DELETE/INSERT keyed only by invoice_id)",
+      "03_source_code/CASE-011/InvoiceRepository.java findForUpdate L19-26 (row lock)",
+      "03_source_code/CASE-011/InvoiceService.java updateLineItems L22-31 (lock -> verify -> DRAFT check -> replace)",
+      "03_source_code/CASE-011/InvoiceOwnershipVerifier.java verifyCanModify L10-19 (org match + owner/billing-admin)",
+      "03_source_code/CASE-011/CallerFactory.java from L13-19 (identity from Jwt subject/org_id claim and authorities)",
+      "03_source_code/CASE-011/InvoiceController.java updateLineItems L27-34 (only entry point)"
+    ],
+    "execution_path": "PUT /api/invoices/{invoiceId}/line-items -> InvoiceController.updateLineItems -> CallerFactory.from(Authentication) -> InvoiceService.updateLineItems [@Transactional] -> InvoiceRepository.findForUpdate (FOR UPDATE) -> InvoiceOwnershipVerifier.verifyCanModify -> status==DRAFT -> InvoiceRepository.replaceLineItems (flagged)",
+    "bypass_attempts_tried": [
+      "Other invoiceId in path: verifier rejects other org / non-owner non-admin.",
+      "Identifier smuggled in body: InvoiceUpdateRequest has only lineItems (description, quantity, unitPrice); no invoiceId/orgId/owner fields to mass-assign.",
+      "Other callers of replaceLineItems: only InvoiceService in the provided files.",
+      "TOCTOU between check and write: same transaction with row lock (FOR UPDATE); invoice_id cannot change between check and update.",
+      "Missing org_id claim (null organizationId): caller.organizationId().equals(...) throws NPE -> request fails closed, not bypassed. Invoice with null org: equals(null) false -> denied.",
+      "Cross-org admin: billing-admin role only honoured after the org match.",
+      "@Transactional self-invocation: service called from controller via proxy, so transaction applies."
+    ],
+    "missing_information": [
+      "Spring Security configuration (JWT decoder/issuer validation, that /api/invoices requires authentication) is not in the files; Jwt cast implies an OAuth2 resource server but its setup is not shown.",
+      "Role mapping for ROLE_BILLING_ADMIN (how authorities are derived from the token)."
+    ],
+    "uncertainty_notes": "No same-CWE (285) historical case exists; closest pattern is CWE-862 cases (service-layer check before repository). Unvalidated line-item values (negative quantity/price) are a business-logic issue, not this authorization finding. If the JWT setup were misconfigured the issue would be authentication, outside this finding."
+  },
+  {
+    "case": "CASE-012",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.92,
+    "deciding_detail": "ArticlePageBuilder.build escapes title, summary and author with TextEscaper, but article.body() goes through formatBody(), which only splits paragraphs, replaces newlines with <br> and strips '**'; it never calls TextEscaper. The body is stored verbatim from POST /kb/articles (ArticleService.create only checks null/length) and served as text/html.",
+    "key_evidence": [
+      "03_source_code/CASE-012/ArticlePageBuilder.java build L14-19 (flagged; L18 appends formatBody(article.body()) unescaped)",
+      "03_source_code/CASE-012/ArticlePageBuilder.java formatBody L24-33 (no encoding)",
+      "03_source_code/CASE-012/TextEscaper.java escape L8-17 (complete for text context, but not applied to body)",
+      "03_source_code/CASE-012/ArticleService.java create L25-35 (body only length-checked, stored raw)",
+      "03_source_code/CASE-012/ArticleRepository.java insert/findBySlug (raw storage and retrieval)",
+      "03_source_code/CASE-012/ArticleController.java view L25-29 (produces TEXT_HTML), create L31-35"
+    ],
+    "execution_path": "POST /kb/articles {body:'<img src=x onerror=alert(1)>'} -> ArticleController.create -> ArticleService.create -> ArticleRepository.insert; GET /kb/articles/{slug} -> ArticleController.view -> ArticleService.findBySlug -> ArticlePageBuilder.build -> formatBody(body) appended raw -> ResponseEntity<String> text/html",
+    "bypass_attempts_tried": [
+      "Body payload '<script>alert(1)</script>' or '<img src=x onerror=...>': passes create (length < 50000, no content filtering) and is emitted raw -> stored XSS.",
+      "'**' stripping is not a sanitizer and could even be used to split/obfuscate tags ('<scr**ipt>' becomes '<script>').",
+      "title/summary/author: escaped with TextEscaper (&,<,>,\",') in element/text contexts -> not exploitable.",
+      "Slug: slugify restricts to [a-z0-9-]; used only in Location header and DB lookup."
+    ],
+    "missing_information": [
+      "Who may call POST /kb/articles (no auth shown) affects severity/attacker pool but not validity.",
+      "Any Content-Security-Policy header set elsewhere (not shown) could reduce impact."
+    ],
+    "uncertainty_notes": "HIST-004 (FP) contrasts: its deciding detail was that EVERY user-controlled field was encoded; here body is not. HIST-012 (NEEDS_MORE_EVIDENCE) not applicable: no external sanitizer is involved, the formatting code is fully visible. Scanner confidence was low because TextEscaper looks like sanitisation, but it is not applied to the body."
+  },
+  {
+    "case": "CASE-013",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.82,
+    "deciding_detail": "UploadPolicy.check enforces a PDF/PNG/JPEG extension allowlist AND requires the magic bytes to match that extension; the stored file name is server-generated (UUID + extension from the DetectedType enum), so the client name never reaches the filesystem; storage defaults to /var/lib/claims-intake/attachments, outside the web root (the only static handler serves classpath:/static/). CREATE_NEW prevents overwrites.",
+    "key_evidence": [
+      "03_source_code/CASE-013/AttachmentStorage.java save L22-30 (flagged Files.write)",
+      "03_source_code/CASE-013/AttachmentService.java store L24-33 (check -> UUID name + type.extension())",
+      "03_source_code/CASE-013/UploadPolicy.java check/extensionOf/sniff L18-57 (size limit, allowlist, magic-byte match)",
+      "03_source_code/CASE-013/DetectedType.java (fixed extensions/media types)",
+      "03_source_code/CASE-013/WebResourceConfig.java L11-15 (only /assets/** -> classpath:/static/)",
+      "03_source_code/CASE-013/AttachmentStorage.java constructor L17-20 (@Value base dir with non-web default)"
+    ],
+    "execution_path": "POST /api/claims/{claimId}/attachments (multipart 'file') -> AttachmentController.upload -> AttachmentService.store -> UploadPolicy.check(originalName, bytes) -> storedName = UUID + DetectedType.extension -> AttachmentStorage.save (flagged Files.write) -> INSERT claim_attachments",
+    "bypass_attempts_tried": [
+      "Double extension 'shell.jsp.png' / 'x.png.jsp': lastIndexOf('.') takes final extension; must be in allowlist AND content must match; stored name ignores the client name anyway.",
+      "Path traversal via filename ('../../x.png'): original name only used for extension extraction; stored name is UUID-based.",
+      "Content-type spoofing: client Content-Type is never used; media type comes from sniffed enum.",
+      "Polyglot (valid PNG/PDF magic + embedded HTML/JS/JSP): stored with .png/.pdf/.jpg under a non-served directory, so no server-side execution; no download endpoint exists in the case.",
+      "Null/no-extension name, empty or >10MB content: rejected.",
+      "Overwrite of existing files: CREATE_NEW plus random UUID.",
+      "Serving the directory: WebResourceConfig maps only classpath:/static/, not the attachments directory."
+    ],
+    "missing_information": [
+      "Actual value of claims.attachments.dir in deployed config (default is outside web root; an override pointing into a served directory would change the picture).",
+      "Any download/view endpoint for attachments and the Content-Type/Content-Disposition it sets (not in case).",
+      "Authorization on claimId (separate concern, not CWE-434)."
+    ],
+    "uncertainty_notes": "HIST-009 (VALID) contrasts on every deciding detail: there the check was name-only, original name kept and target was a served web root; here content is sniffed, name is generated, and storage is not served. Magic-byte checks do not prove a file is benign (polyglots), so some residual risk depends on how attachments are later served."
+  },
+  {
+    "case": "CASE-014",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.85,
+    "deciding_detail": "IngestSecurityConfig unconditionally registers DeviceTokenFilter via FilterRegistrationBean on URL pattern /ingest/*, which covers POST /ingest/v1/metrics. The filter rejects with 401 unless DeviceTokenVerifier validates an HMAC-SHA256-signed, unexpired token (constant-time compare, key >= 256 bits, required property with no default). The scanner's known limitation is exactly that it cannot resolve FilterRegistrationBean URL patterns.",
+    "key_evidence": [
+      "03_source_code/CASE-014/TelemetryIngestController.java ingest L22-26 (flagged)",
+      "03_source_code/CASE-014/IngestSecurityConfig.java deviceTokenFilter L22-30 (/ingest/*, no @Conditional/@Profile)",
+      "03_source_code/CASE-014/IngestSecurityConfig.java deviceTokenVerifier L16-20 (${telemetry.token.hmac-key} with no default)",
+      "03_source_code/CASE-014/DeviceTokenFilter.java doFilterInternal L23-33 (401 on failure, sets device attribute)",
+      "03_source_code/CASE-014/DeviceTokenVerifier.java verify L32-57 (format, expiry, HMAC, MessageDigest.isEqual)",
+      "03_source_code/CASE-014/MetricIngestService.java accept L18-24 (requireNonNull(deviceId) defence in depth)"
+    ],
+    "execution_path": "POST /ingest/v1/metrics -> servlet filter chain: DeviceTokenFilter (/ingest/*, order HIGHEST_PRECEDENCE+10) -> DeviceTokenVerifier.verify(X-Device-Token) -> [401 if invalid] -> request attr telemetry.deviceId -> DispatcherServlet -> TelemetryIngestController.ingest -> MetricIngestService.accept -> MetricSink.write",
+    "bypass_attempts_tried": [
+      "Path variants (trailing slash, '//ingest', ';jsessionid=' path params, '/ingest/./v1'): still match /ingest/* after container normalisation; encoded slashes rejected by default; '/INGEST/...' does not map to the case-sensitive controller.",
+      "Missing/empty/malformed token, wrong part count, empty deviceId, non-numeric expiry, bad base64: all return empty -> 401.",
+      "Expiry overflow (Long.MAX_VALUE + skew wraps negative): makes now > expiry true -> rejected, fail-closed.",
+      "Forging signature: requires HMAC key; compare is constant time; key length enforced.",
+      "Conditional registration (HIST-010 pattern): none - no @ConditionalOnProperty/@Profile; missing key property makes startup fail rather than disabling auth.",
+      "Controller reached without filter: deviceId null -> requireNonNull throws -> no ingestion."
+    ],
+    "missing_information": [
+      "Actual HMAC key value/entropy and how device tokens are issued/rotated (not decisive for authentication presence).",
+      "Implementation of MetricSink (not relevant to authentication)."
+    ],
+    "uncertainty_notes": "HIST-010 (NEEDS_MORE_EVIDENCE) contrasts: its deciding detail was a @ConditionalOnProperty filter; here registration is unconditional. Token has no revocation and the expiry can be set far in the future by the issuer, but tokens are server-signed, so this is a token-lifetime policy question, not missing authentication."
+  },
+  {
+    "case": "CASE-015",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.88,
+    "deciding_detail": "DestinationChecker.check returns any value starting with '/' (so protocol-relative '//evil.invalid' and '/\\\\evil.invalid' pass) and any http(s) URL whose lowercase form merely CONTAINS 'partner.example.invalid' (so 'https://partner.example.invalid.evil.invalid', 'https://evil.invalid/?x=partner.example.invalid' and 'https://partner.example.invalid@evil.invalid' pass). The result is passed straight to response.sendRedirect.",
+    "key_evidence": [
+      "03_source_code/CASE-015/SsoCallbackController.java callback L24-34 (flagged sendRedirect L32-33; 'next' optional request param)",
+      "03_source_code/CASE-015/DestinationChecker.java check L10-23 (prefix and substring checks, no URI parsing / exact host compare)",
+      "03_source_code/CASE-015/BridgeSettings.java (PARTNER_DOMAIN constant)",
+      "03_source_code/CASE-015/SsoTokenExchange.java exchange L19-28 (state check gates the callback but does not constrain 'next')"
+    ],
+    "execution_path": "GET /sso/callback?code=..&state=..&next=//evil.invalid -> SsoCallbackController.callback -> SsoTokenExchange.exchange (state matches session, code redeemed via IdentityProviderClient) -> DestinationChecker.check(next) returns '//evil.invalid' -> HttpServletResponse.sendRedirect -> browser goes to evil.invalid",
+    "bypass_attempts_tried": [
+      "'//evil.invalid' -> passes startsWith('/') -> protocol-relative off-site redirect.",
+      "'/\\\\evil.invalid' -> passes startsWith('/'); browsers treat backslash as slash.",
+      "'https://partner.example.invalid.evil.invalid' -> contains() passes, host is attacker's.",
+      "'https://evil.invalid/?r=partner.example.invalid' or '#partner.example.invalid' -> contains() passes.",
+      "'https://partner.example.invalid@evil.invalid' -> userinfo trick; real host evil.invalid.",
+      "Case variations handled by toLowerCase but irrelevant to the bypasses.",
+      "State check: protects against CSRF on the callback, but a victim who completes a normal SSO flow carrying an attacker-chosen 'next' is redirected; it does not validate 'next'."
+    ],
+    "missing_information": [
+      "SSO initiation endpoint and how 'next' is carried to the callback (e.g., via redirect_uri/RelayState) are not in the files; this affects how easily an attacker delivers the payload, not whether the check is bypassable.",
+      "IdentityProviderClient implementation (not relevant to the redirect)."
+    ],
+    "uncertainty_notes": "HIST-007 (VALID) supports: same deciding detail (startsWith('/') plus contains(trusted domain) instead of parsed exact-host comparison) is present here verbatim. Scanner confidence 'low' reflects the helper, but the helper is weak."
+  }
+]

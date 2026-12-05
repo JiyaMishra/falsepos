@@ -1,0 +1,143 @@
+[
+  {
+    "case": "CASE-006",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.9,
+    "deciding_detail": "PayrollExportService.exportPeriod (lines 34-47) calls payrollRepository.findAllForPeriod(periodId) without calling accessPolicy.requirePayrollAdmin, unlike summary() (line 28). SecurityConfig only requires .authenticated() for /api/payroll/**, so any authenticated user can POST /api/payroll/periods/{periodId}/export and get every employee's name, bank reference and gross/net pay as CSV.",
+    "key_evidence": [
+      "PayrollRepository.java:17-24 findAllForPeriod - flagged; parameterised query, no caller identity",
+      "PayrollExportController.java:31-38 export() - POST /api/payroll/periods/{periodId}/export; takes Principal and uses it only for its name",
+      "PayrollExportService.java:34-47 exportPeriod() - no policy call; only logs and audits requestedBy (lines 35, 45)",
+      "PayrollExportService.java:27-32 summary() - calls requirePayrollAdmin (control present on the other path only)",
+      "PayrollAccessPolicy.java:12-18 requirePayrollAdmin - a correct ROLE_PAYROLL_ADMIN check, but not used by export",
+      "SecurityConfig.java:15-20 - /api/payroll/** authenticated() only; no hasRole; CSRF disabled for /api/payroll/**; httpBasic"
+    ],
+    "execution_path": "POST /api/payroll/periods/{periodId}/export -> SecurityConfig (authenticated only) -> PayrollExportController.export -> PayrollExportService.exportPeriod (no requirePayrollAdmin) -> PayrollRepository.findAllForPeriod [flagged] -> CSV of all payslips returned; PayrollRepository.recordExport writes an audit row",
+    "bypass_attempts_tried": [
+      "Looked for a role check at the HTTP layer: SecurityConfig has only authenticated() for /api/payroll/**, no hasRole/hasAuthority",
+      "Looked for method security (@PreAuthorize/@Secured/@RolesAllowed/@EnableMethodSecurity): none in any file",
+      "Checked whether the audit write (recordExport) or the log line act as a control: they record the export after the fact and block nothing",
+      "Summary path: properly protected by requirePayrollAdmin, so the defect is only on the export path",
+      "periodId is bound with '?' so it is not SQL-injectable; it is reflected into the Content-Disposition filename (minor header issue, CRLF is normally rejected by the container)",
+      "CSRF is turned off for /api/payroll/** while httpBasic is on; browsers resend cached Basic credentials, so a cross-site POST could trigger an export/audit entry (the response would not be readable cross-origin)"
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "The only thing that could change this is a role restriction outside the case (e.g. a gateway). Nothing in the files suggests one, and the code clearly intends role-gating (summary uses it), so its absence on export is an inconsistency, not a design choice. HIST-001 (FP) contrasts: there every caller went through a policy. Here one of the two callers does not. HIST-011 (NME) does not apply because the policy here is fully visible."
+  },
+  {
+    "case": "CASE-007",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.92,
+    "deciding_detail": "The StringBuilder in OrderHistoryRepository.findOrders (lines 27-44) only appends constant SQL fragments. Every request value (customerId, status, from, referencePrefix) is added to the params list and bound through '?' placeholders in jdbcTemplate.query(sql, MAPPER, params.toArray()). No request text ever becomes part of the SQL string.",
+    "key_evidence": [
+      "OrderHistoryRepository.java:27-28 - base SQL constant with customer_id = ?",
+      "OrderHistoryRepository.java:31-34 - status: enum bound as status.name()",
+      "OrderHistoryRepository.java:35-38 - from: LocalDate (Spring ISO parse) bound as java.sql.Date",
+      "OrderHistoryRepository.java:39-42 - referencePrefix: bound value, LIKE wildcards escaped by escapeLike (lines 47-49), constant ESCAPE clause",
+      "OrderHistoryRepository.java:43-44 - constant ORDER BY/LIMIT; query with params.toArray() (bind array built dynamically, a known limitation of the rule)",
+      "OrderHistoryController.java:26-33 - entry; typed params long/OrderStatus/LocalDate/String"
+    ],
+    "execution_path": "GET /api/customers/{customerId}/orders?status&from&reference -> OrderHistoryController.history -> OrderHistoryRepository.findOrders [flagged] -> JdbcTemplate.query with bind array",
+    "bypass_attempts_tried": [
+      "Quote/comment payloads in reference: bound as a value, cannot change the query structure",
+      "Invalid status value: Spring enum conversion fails with 400 before reaching the repository",
+      "Bad from date: ISO DateTimeFormat conversion fails with 400",
+      "customerId: typed long",
+      "LIKE wildcard abuse (% or _ to widen the match): escaped by escapeLike including backslash; at worst a data-scope issue, not injection",
+      "Placeholder/parameter count mismatch: each conditional append adds exactly one ? and one param in order",
+      "Checked ORDER BY/LIMIT: constants, no sort parameter exposed",
+      "Checked HIST-006 partial-parameterisation pattern: no concatenated value is present here"
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "Not SQL injection. A separate, out-of-scope concern: the controller has no authentication or ownership check on {customerId}, so any caller could read another customer's orders (IDOR/CWE-639/862). That should be raised as a separate finding, not as proof of this CWE-89 finding. ESCAPE '\\' could be a syntax issue on MySQL with backslash-escape mode on, but that is a functional bug, not injection. HIST-002 supports this (only server-side values reach the SQL). HIST-006 contrasts (it had a concatenated term)."
+  },
+  {
+    "case": "CASE-008",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.85,
+    "deciding_detail": "ReturnUrlPolicy.resolve parses returnUrl with java.net.URI. It accepts only (a) relative paths with no scheme or authority that start with '/' but not '//', or (b) absolute https URLs with no userinfo, default port and an exact (case-insensitive) host match against the fixed set {portal.example.invalid, help.example.invalid}. It also rejects backslashes, control characters and inputs over 2048 chars. Anything else goes to /home.",
+    "key_evidence": [
+      "LoginController.java:33-34 - flagged; sendRedirect(returnUrlPolicy.resolve(returnUrl)), only reached after successful authentication",
+      "ReturnUrlPolicy.java:25-30 - rejects null/blank/long, any backslash, any ISO control char (CR/LF/TAB)",
+      "ReturnUrlPolicy.java:31-36 - URI parse; parse failure -> default",
+      "ReturnUrlPolicy.java:37-43 - relative: no scheme or authority, rawPath starts with '/' and not '//'",
+      "ReturnUrlPolicy.java:44-49 - https only, host non-null, userInfo null, exact host Set.contains, port == -1",
+      "PortalSettings.java:7-11 - hard-coded constants for the allowed hosts and default landing (not external config)"
+    ],
+    "execution_path": "POST /login (username, password, returnUrl) -> LoginController.login -> AuthenticationService.authenticate (CredentialVerifier) -> ReturnUrlPolicy.resolve -> HttpServletResponse.sendRedirect [flagged]",
+    "bypass_attempts_tried": [
+      "//evil.invalid (protocol-relative): authority non-null, scheme null -> rejected",
+      "/\\evil.invalid and \\\\evil: any backslash rejected",
+      "/%09/evil, CRLF injection, tab: ISO control chars rejected; raw space fails URI parse",
+      "https://portal.example.invalid@evil.invalid: userInfo non-null -> rejected",
+      "https://portal.example.invalid.evil.invalid / evil.invalid?x=portal.example.invalid: exact host match, not contains -> rejected",
+      "https://evil.invalid#@portal.example.invalid: URI host = evil.invalid -> rejected",
+      "javascript:, data:, http:, https:evil (opaque), https:///evil: scheme not https or host null -> rejected",
+      "Uppercase host PORTAL.EXAMPLE.INVALID: lowercased, allowed (legitimate)",
+      "Trailing-dot host or explicit :443 port: rejected (fails closed)",
+      "/login/..//evil.invalid: rawPath starts with single '/'; browser/Tomcat dot-segment resolution keeps the same origin (results in //evil.invalid as a path on the same host)",
+      "/%2F%2Fevil.invalid and /%5Cevil.invalid: percent-encoded slashes/backslashes are not decoded by browsers in Location paths; they stay same-origin",
+      "Unicode whitespace/space separators: java.net.URI rejects them; other Unicode slash look-alikes are not treated as '/' by browsers in Location",
+      "Other redirect sinks: the failure branch redirects to a constant /login?error; no other controller or route in the case uses returnUrl"
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "The remaining risk is parser differences between java.net.URI and browsers for unusual inputs; no working bypass was found. CredentialVerifier's implementation is not provided, but it does not affect the redirect decision. HIST-007 (VALID) contrasts: its deciding detail (prefix '/' and contains() checks) is absent here, replaced by parsed exact-host comparison and a '//' block."
+  },
+  {
+    "case": "CASE-009",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.9,
+    "deciding_detail": "FileNameChecker.isAcceptable only rejects names that start with '/' or '../' and requires an image extension. ThumbnailService then does Paths.get(thumbnailDir, name) with no normalize() or startsWith(base) check. A name like 'x/../../../../other/secret.png' or './../../uploads/private/a.jpg' passes the checker and escapes the thumbnail directory into Files.readAllBytes.",
+    "key_evidence": [
+      "MediaFileReader.java:13-21 - flagged; Files.readAllBytes(path) with no containment check",
+      "MediaController.java:23-30 - GET /api/media/thumbnails?name=... raw request parameter",
+      "ThumbnailService.java:26-32 - checker, then Paths.get(thumbnailDir, name); no normalize/toRealPath/startsWith",
+      "FileNameChecker.java:17-19 - insufficient prefix-only blacklist ('/' and '../' only at the start)",
+      "FileNameChecker.java:10, 20-21 - extension allowlist only limits the file type, not the location"
+    ],
+    "execution_path": "GET /api/media/thumbnails?name=a/../../../etc/target.png -> MediaController.thumbnail -> ThumbnailService.loadThumbnail -> FileNameChecker.isAcceptable (passes) -> Paths.get(thumbnailDir, name) -> MediaFileReader.readBytes -> Files.readAllBytes [flagged]",
+    "bypass_attempts_tried": [
+      "a/../../x.png: does not start with '../' -> accepted -> escapes base (works)",
+      "./../../x.png: starts with './' -> accepted (works)",
+      "..%2F: Spring decodes the query parameter once, so '../' as such is blocked only at position 0; mid-string traversal works anyway",
+      "Windows deployment: '..\\..\\x.png' and 'C:\\x.png' / '\\\\host\\share\\x.png' are not blocked (backslash not checked; only '/' prefix)",
+      "Extension check: target must end in .png/.jpg/.jpeg/.webp, so arbitrary files like /etc/passwd are not directly readable, but any image anywhere on the filesystem (other tenants' or private media, files outside the thumbnail dir) is",
+      "Null byte (x.txt%00.png): modern JDK Path rejects NUL with InvalidPathException, so this does not help",
+      "Symlinks inside thumbnailDir would also be followed (no toRealPath), a further gap",
+      "No authentication config is in the case, so the endpoint may be reachable without a login"
+    ],
+    "missing_information": [
+      "Value of media.thumbnail-dir (external config) only changes which files can be reached, not whether the traversal exists"
+    ],
+    "uncertainty_notes": "Impact is limited by the extension allowlist (image files only), but the CWE-22 weakness is real and reachable as written. HIST-003 (FP) contrasts: its deciding detail (normalize() then startsWith(base) and rejecting absolute paths) is missing here; the checker here is a prefix blacklist."
+  },
+  {
+    "case": "CASE-010",
+    "recommendation": "NEEDS_MORE_EVIDENCE",
+    "confidence": 0.8,
+    "deciding_detail": "The only authorization before SubscriptionRepository.markCancelled is entitlementService.isPermitted(username, MANAGE_SUBSCRIPTION, subscriptionId) in SubscriptionService.cancel. EntitlementService and EntitlementClientBuilder come from io.hackathon.sample.entitlements, which is not provided. The case does not show whether it checks that the subscription belongs to the user, or whether it fails open on the 800 ms timeout or on errors. The UPDATE has no owner predicate, so the outcome depends entirely on that external client.",
+    "key_evidence": [
+      "SubscriptionRepository.java:15-20 - flagged; UPDATE ... WHERE id = ? AND status='ACTIVE', no owner predicate",
+      "SubscriptionController.java:21-25 - DELETE /api/subscriptions/{subscriptionId}; username taken from Principal (not from the request)",
+      "SubscriptionService.java:21-30 - isPermitted check before the update; AccessDeniedException on false",
+      "EntitlementClientConfig.java:13-20 - client built from external library; baseUrl from ${entitlements.base-url}, timeout ${entitlements.timeout-ms:800}",
+      "SubscriptionRepository.java:22-25 findStatus - unused in the case; no caller found"
+    ],
+    "execution_path": "DELETE /api/subscriptions/{id} -> SubscriptionController.cancel (Principal.getName) -> SubscriptionService.cancel -> EntitlementService.isPermitted [external, unverified] -> SubscriptionRepository.markCancelled [flagged]",
+    "bypass_attempts_tried": [
+      "Other callers of markCancelled: only SubscriptionService.cancel in the case, which always checks first",
+      "Spoofing identity: username comes from Principal, not a request parameter; if unauthenticated, principal is null -> NPE (fails closed, 500)",
+      "Changing the resource id: subscriptionId is passed to isPermitted, so the check is per-resource if the library honours it, which cannot be verified",
+      "Timeout or error behaviour: if the client returns true or swallows exceptions on timeout, the check fails open; unknown",
+      "entitlements.base-url points at an external service; a misconfigured or permissive endpoint cannot be ruled out",
+      "No SecurityFilterChain in the case: unauthenticated access is not configured either way, but the null principal fails closed"
+    ],
+    "missing_information": [
+      "Source or documentation of io.hackathon.sample.entitlements.EntitlementService.isPermitted (does it verify ownership or a resource-level grant for MANAGE_SUBSCRIPTION?)",
+      "EntitlementClientBuilder behaviour on timeout, network error or non-2xx (fail-open vs fail-closed)",
+      "Runtime values of entitlements.base-url and entitlements.timeout-ms",
+      "Security filter chain configuration for /api/subscriptions/**"
+    ],
+    "uncertainty_notes": "Structurally this matches HIST-011 (NME): the deciding detail, an authorization check delegated to an unavailable library, is present here too, and was confirmed independently from the code. HIST-001 (FP) only partly applies: there the policy was visible. If the library is shown to do resource-level ownership checks and fail closed, this becomes a false positive; if it fails open, it is a valid defect."
+  }
+]

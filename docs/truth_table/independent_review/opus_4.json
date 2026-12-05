@@ -1,0 +1,133 @@
+[
+  {
+    "case": "CASE-016",
+    "recommendation": "NEEDS_MORE_EVIDENCE",
+    "confidence": 0.75,
+    "deciding_detail": "Whether /api/provisioning/** is authenticated depends entirely on the runtime value of provisioning.security.mode. 'mtls' activates MtlsProvisioningSecurityConfig (X.509 + hasRole PROVISIONER); 'factory-floor' activates FactoryFloorSecurityConfig (anyRequest().permitAll()). The property value per environment is not in the case files.",
+    "key_evidence": [
+      "ProvisioningController.java L23-27: POST /api/provisioning/devices/{serial}/activate, no auth annotation; serial (path), tenantId and activationCode (body) all client-controlled",
+      "FactoryFloorSecurityConfig.java L13,L19-21: @ConditionalOnProperty(provisioning.security.mode=factory-floor), permitAll + CSRF disabled",
+      "MtlsProvisioningSecurityConfig.java L10,L16-18: @ConditionalOnProperty(provisioning.security.mode=mtls), hasRole(PROVISIONER), x509 subjectPrincipalRegex",
+      "ProvisioningService.activate L21-29: only check is isPendingWithCode(serial, activationCode); tenantId never validated; returns freshly generated deviceSecret",
+      "DeviceRegistry.isPendingWithCode L15-20 / bindToTenant L22-26: parameterised SQL"
+    ],
+    "execution_path": "HTTP POST /api/provisioning/devices/{serial}/activate -> [SecurityFilterChain chosen by provisioning.security.mode: mtls=X.509+PROVISIONER | factory-floor=permitAll | unset=Boot default or none] -> ProvisioningController.activate -> ProvisioningService.activate -> DeviceRegistry.isPendingWithCode -> DeviceRegistry.bindToTenant -> ActivationResult(deviceSecret) returned",
+    "bypass_attempts_tried": [
+      "factory-floor mode: endpoint is fully anonymous; the only gate is the per-device activation code. An attacker who knows/guesses a serial+code can bind the device to an arbitrary tenantId (tenantId is never checked against the caller) and receives the device secret. No rate limiting visible to slow code brute force; code entropy unknown.",
+      "mtls mode: role PROVISIONER must be mapped from the certificate CN by a UserDetailsService that is not provided; client-cert trust store / server.ssl.client-auth settings not provided, so whether arbitrary certs are accepted cannot be checked.",
+      "Property unset: neither bean exists; behaviour then depends on whether another SecurityFilterChain or Spring Boot's default chain applies (not in files).",
+      "Path tricks (trailing slash, encoded segments) all fall under the same /api/provisioning/** matcher, so no inter-chain gap within the provided configs.",
+      "SQL injection via serial/activationCode/tenantId: all bound parameters, not exploitable."
+    ],
+    "missing_information": [
+      "Runtime value of provisioning.security.mode per environment (application.yml/profiles/config server)",
+      "Network isolation guarantees for the 'factory-floor' deployment (comment claims isolated factory networks)",
+      "UserDetailsService / authority mapping for X.509 principals and TLS client-auth configuration",
+      "Any other SecurityFilterChain or Spring Boot default security in the module",
+      "Activation code generation/entropy and any rate limiting"
+    ],
+    "uncertainty_notes": "Same pattern as HIST-010 (protection gated by external property), but that is supported here by the two @ConditionalOnProperty configs actually present, not copied. If production runs with factory-floor on a reachable network, this becomes a valid defect (anonymous device activation with attacker-chosen tenant). The scanner limitation 'does not evaluate @ConditionalOnProperty' explains the flag."
+  },
+  {
+    "case": "CASE-017",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.8,
+    "deciding_detail": "log.info(\"Received payment event {}\", event) renders via PaymentEvent.toString(), which is overridden to emit SensitiveDataMasker.maskCardNumber(cardNumber) (last 4 digits only) and maskEmail(cardholderEmail) (first char + domain). No other log statement writes cardNumber or cardholderEmail.",
+    "key_evidence": [
+      "PaymentEventHandler.handle L21: flagged log.info with the event object as {} argument",
+      "PaymentEvent.toString L28-35: card and email routed through SensitiveDataMasker",
+      "SensitiveDataMasker.maskCardNumber L8-17: strips non-digits, <8 digits -> '****', else '**** **** **** ' + last 4",
+      "SensitiveDataMasker.maskEmail L19-28: '***' if no '@' or '@' at index 0, else first char + '***' + domain",
+      "PaymentEventHandler L25 and NotificationSender L22,L28: log only status/eventId",
+      "WebhookController.receive L19-23: entry point, @RequestBody PaymentEvent"
+    ],
+    "execution_path": "POST /webhooks/payment-events -> WebhookController.receive -> PaymentEventHandler.handle -> log.info(event) -> PaymentEvent.toString -> SensitiveDataMasker.maskCardNumber/maskEmail -> log appender; then NotificationSender.sendReceipt/sendDeclineNotice (logs eventId only)",
+    "bypass_attempts_tried": [
+      "Card number with spaces/dashes/letters: non-digits removed, still only last 4 digits shown.",
+      "Short card values (<8 digits): fully masked.",
+      "Email without '@', starting with '@', or with multiple '@': no local-part leakage beyond first character.",
+      "Null fields: rendered as 'null', no exception path leaking data.",
+      "Other log statements (default branch, NotificationSender): only status and eventId logged.",
+      "Null status causes NPE in switch after the masked log line; the stack trace would not contain card/email unless an exception handler dumps the request body (not in files).",
+      "Structured/JSON log encoder serialising object fields instead of toString: encoder config not provided; standard SLF4J {} formatting and default logstash argument handling use toString/ignore non-structured args."
+    ],
+    "missing_information": [
+      "Logging encoder/appender configuration (logback.xml) - rule limitation; a custom encoder that reflects object fields would bypass toString masking",
+      "MailGateway implementation (could log recipient email on failure)",
+      "Any request-body logging filter (e.g. CommonsRequestLoggingFilter) - none present in files"
+    ],
+    "uncertainty_notes": "Matches HIST-005 pattern (masking toString), checked here directly. HIST-005 confirmed the default pattern encoder; this case does not include logging config, hence confidence 0.8 rather than higher. Unrelated observations: webhook endpoint has no signature/authentication, and status/eventId are logged unsanitised (possible log forging CWE-117) - out of scope for CWE-532."
+  },
+  {
+    "case": "CASE-018",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.95,
+    "deciding_detail": "DB_USER and DB_PASSWORD are string literals (L13-14) passed directly to HikariDataSource.setUsername/setPassword (L20-21) for the warehouseDataSource bean. WarehouseCredentialsProperties (warehouse.db.username/password) exists but is never injected or read, so the literal is the effective runtime credential.",
+    "key_evidence": [
+      "WarehouseDataSourceConfig.java L13-14: private static final String DB_USER / DB_PASSWORD literals",
+      "WarehouseDataSourceConfig.warehouseDataSource L17-24: only jdbcUrl is externalised via @Value; credentials come from constants",
+      "WarehouseCredentialsProperties.java L5-6: @ConfigurationProperties record, no usages anywhere in the case",
+      "InventorySnapshotRepository L12-14 and InventorySyncJob L23-31: the bean is actually used at runtime by the scheduled sync",
+      "UpstreamFeedClient L18-19: contrast - the API token is correctly externalised via @Value"
+    ],
+    "execution_path": "Spring context startup -> WarehouseDataSourceConfig.warehouseDataSource (setUsername(DB_USER), setPassword(DB_PASSWORD)) -> warehouseJdbcTemplate -> InventorySnapshotRepository -> InventorySyncJob.run (scheduled) uses the connection",
+    "bypass_attempts_tried": [
+      "Looked for any override: no @Profile/@ConditionalOnProperty on the config, no other DataSource bean, properties record not bound to the data source.",
+      "Checked whether test-only: class is in main config package and its bean is consumed by production components (repository + scheduled job).",
+      "Checked whether Hikari could override from properties: credentials set explicitly in code on a manually constructed HikariDataSource; spring.datasource.* binding does not apply to this bean."
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "Literal contains 'Synthetic-Only' (dataset artefact); per rule limitation the scanner cannot tell fixtures from production, but the code itself wires it into a production bean. Same pattern as HIST-008 (unused externalised-credentials class), verified independently here."
+  },
+  {
+    "case": "CASE-019",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.95,
+    "deciding_detail": "The only concatenated values are sort.column() and sort.direction().name(). SortSpecParser.parse maps sortBy through a fixed Map.of allowlist (started/duration/country/pages -> constant column names) and throws on unknown keys; direction becomes the enum ASC/DESC or throws. No request text reaches the SQL string; LIMIT/OFFSET are bound with '?'.",
+    "key_evidence": [
+      "SessionAnalyticsRepository.findSessions L23-27: flagged ORDER BY concatenation, LIMIT ? OFFSET ? bound",
+      "SortSpecParser.parse L12-28: SORTABLE_COLUMNS allowlist lookup, IllegalArgumentException on miss; switch to Direction enum",
+      "SortSpec L3-8: column String + Direction enum record",
+      "SessionQueryService.listSessions L23-28: always calls parser before repository; size clamped 1..200, page >= 0",
+      "SessionAnalyticsController.sessions L22-29: sortBy, direction, page, size request params"
+    ],
+    "execution_path": "GET /api/analytics/sessions?sortBy&direction&page&size -> SessionAnalyticsController.sessions -> SessionQueryService.listSessions -> SortSpecParser.parse (allowlist + enum) -> SessionAnalyticsRepository.findSessions -> JdbcTemplate.query (ORDER BY constant column + enum name, LIMIT/OFFSET bound)",
+    "bypass_attempts_tried": [
+      "sortBy payloads ('started_at; DROP', 'started,(select..)', case variants, Unicode/Turkish-i): lowercase with Locale.ROOT then exact Map.get; only map values (constants) are ever returned.",
+      "direction payloads ('asc;--', 'ASC NULLS FIRST'): exact switch match only, emitted via enum name().",
+      "page/size: Spring binds as int (non-numeric rejected), passed as bind parameters. Note page*size can overflow int for very large page producing a negative OFFSET -> SQL error/DoS-ish, not injection.",
+      "Other callers of findSessions with an unvalidated SortSpec: none in the case files; SortSpec record is public, so a future caller could construct one directly - not present now.",
+      "Null sortBy/direction handled explicitly (defaults also supplied)."
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "Consistent with HIST-002 (allowlist + enum ORDER BY), verified directly. Scanner limitation 'does not model allowlist lookups or enum conversion as sanitisers' explains the flag. Minor non-security note: integer overflow in safePage * safeSize."
+  },
+  {
+    "case": "CASE-020",
+    "recommendation": "NEEDS_MORE_EVIDENCE",
+    "confidence": 0.8,
+    "deciding_detail": "The stored rich-text bodyMarkup is written into the HTML response only after MarkupSanitizer.sanitize(), whose class is from an external library (org.demo.security.markup) and whose allowlist is a named policy ('newsletter-basic' by default) loaded at runtime from a configurable location (default classpath:markup-policies/). Neither the library implementation nor the policy file is provided, so whether script/event-handler/javascript: URLs survive cannot be determined.",
+    "key_evidence": [
+      "NewsletterRenderer.render L22-24: flagged append of sanitizer.sanitize(issue.bodyMarkup()) inside <main>",
+      "NewsletterRenderer.render L19-21: subject escaped with HtmlUtils.htmlEscape inside <title> - correctly neutralised",
+      "MarkupConfig L13-22: MarkupPolicyLoader.fromLocation(${newsletter.markup.policy-location}).load(${newsletter.markup.policy}); MarkupSanitizer.forPolicy(policy) - external classes and runtime-configurable policy",
+      "NewsletterPreviewController L25-35: PUT /newsletters/{issueId}/draft stores subject/bodyMarkup verbatim; GET /newsletters/{issueId}/preview returns text/html",
+      "NewsletterService saveDraft/load L17-29: parameterised SQL, stores raw markup"
+    ],
+    "execution_path": "PUT /newsletters/{id}/draft (@RequestBody subject, bodyMarkup) -> NewsletterService.saveDraft (raw storage) ... GET /newsletters/{id}/preview -> NewsletterPreviewController.preview -> NewsletterService.load -> NewsletterRenderer.render -> HtmlUtils.htmlEscape(subject) + MarkupSanitizer.sanitize(bodyMarkup) [external lib + external policy] -> text/html response",
+    "bypass_attempts_tried": [
+      "subject: '</title><script>' payloads are entity-escaped by HtmlUtils.htmlEscape; title is an RCDATA context so escaping is sufficient.",
+      "bodyMarkup: <script>, <img onerror>, <a href=javascript:>, <svg>/<style>, mutation-XSS payloads - outcome depends entirely on the unseen sanitizer implementation and policy content.",
+      "Policy-location override: newsletter.markup.policy-location / newsletter.markup.policy can be pointed at a different/permissive policy via config; values per environment not provided.",
+      "Alternate sink: no other path renders bodyMarkup without the sanitizer in the provided files.",
+      "id: long path variable, bound SQL param - not injectable."
+    ],
+    "missing_information": [
+      "org.demo.security.markup library (MarkupSanitizer, MarkupPolicyLoader, MarkupPolicy) source/version",
+      "markup-policies/newsletter-basic policy definition (allowed elements, attributes, URL protocols)",
+      "Runtime values of newsletter.markup.policy-location and newsletter.markup.policy",
+      "Authentication/authorization on draft save and preview endpoints and any CSP headers (affect exploitability, not neutralisation)"
+    ],
+    "uncertainty_notes": "Mirrors HIST-012 (external sanitizer + named runtime policy), confirmed here by the actual MarkupConfig wiring. Scanner limitation 'cannot evaluate third-party sanitizer policies' applies. Separately, no auth is visible on the draft/preview endpoints (out of CWE-79 scope)."
+  }
+]

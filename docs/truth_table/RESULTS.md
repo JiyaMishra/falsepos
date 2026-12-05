@@ -1,6 +1,6 @@
 # ProofPath vs truth table (20 official cases)
 
-Truth table = our own reading of the Java files (the official package has no answers). Evaluation only; the engine never reads it.
+Truth table = our own reading of the Java files (the official package has no answers), then checked by four blind Opus reviews (docs/truth_table/independent_review/). Both gave identical verdicts on all 20 cases. Evaluation only; the engine never reads it.
 Reproduce: `python code/scripts/compare_truth_table.py <official zip>`
 
 **Agreement: 14/20 (70%).** Engine matches on 001, 006-012, 014-019.

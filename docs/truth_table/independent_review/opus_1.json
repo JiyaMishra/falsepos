@@ -1,0 +1,136 @@
+[
+  {
+    "case": "CASE-001",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.85,
+    "deciding_detail": "The only caller of ReportRepository.findReportById (ReportService.getReport) first loads the header via findHeader and runs ReportAccessPolicy.assertCanView(user, header) (auditor role, OR team membership plus RESTRICTED-classification role check) before calling the flagged method. The user identity comes from SecurityContextHolder via CurrentUserResolver, not from request parameters.",
+    "key_evidence": [
+      "ReportRepository.java L35-40 findReportById: flagged, no principal parameter, bound '?' query",
+      "ReportService.java L22-28 getReport: findHeader -> accessPolicy.assertCanView -> findReportById",
+      "ReportAccessPolicy.java L14-26 assertCanView: ROLE_REPORT_AUDITOR bypass, isMemberOf(header.teamCode()), RESTRICTED requires ROLE_REPORT_RESTRICTED_READER",
+      "CurrentUserResolver.java L16-32 resolve: principal, roles and TEAM_ authorities from the Spring Security Authentication object",
+      "CurrentUser.java L11-13 isMemberOf: null teamCode -> false (fails closed)",
+      "ReportController.java L27-31 getReport: reportId path variable only; user resolved server-side"
+    ],
+    "execution_path": "GET /api/reports/{reportId} -> ReportController.getReport -> CurrentUserResolver.resolve -> ReportService.getReport -> ReportRepository.findHeader -> ReportAccessPolicy.assertCanView -> ReportRepository.findReportById (scanner flag)",
+    "bypass_attempts_tried": [
+      "Other callers of findReportById: searched all files; only ReportService.getReport calls it.",
+      "Supplying identity or team via request: not possible; the controller takes only reportId/teamCode, and the user comes from the SecurityContext.",
+      "Header with null teamCode: isMemberOf returns false, so access is denied (fails closed).",
+      "Anonymous authentication (AnonymousAuthenticationToken.isAuthenticated() is true): has no TEAM_ or auditor authorities, so assertCanView denies.",
+      "RESTRICTED reports by a plain team member: blocked by the classification check. Classification is compared case-sensitively; a DB value such as 'restricted' would skip the check, but that is stored data, not attacker input.",
+      "TOCTOU between findHeader and findReportById (report moved team in between): theoretical race only, needs a concurrent privileged change; not attacker-controlled.",
+      "listTeamReports path: assertTeamMember protects findHeadersByTeam."
+    ],
+    "missing_information": [
+      "How TEAM_/ROLE_ authorities are issued (authentication provider/JWT mapping) is not in the case; assumed trustworthy.",
+      "No proof that no other module calls ReportRepository.findReportById outside these files."
+    ],
+    "uncertainty_notes": "Side issue, not the flagged method: listTeamReports returns headers (titles, classification) of RESTRICTED reports to team members without ROLE_REPORT_RESTRICTED_READER. That is a small metadata disclosure, but the body is still protected. HIST-001 supports this result: its deciding detail (a service-layer policy before the repository call on every caller) is present here."
+  },
+  {
+    "case": "CASE-002",
+    "recommendation": "LIKELY_VALID_DEFECT",
+    "confidence": 0.95,
+    "deciding_detail": "namePart (request param 'name', only trimmed) is concatenated inside single quotes in a LIKE clause; SearchCriteriaValidator checks only blank and length 2-64 (after trim), so quotes and SQL syntax pass. Only region is bound with '?' and allowlisted.",
+    "key_evidence": [
+      "CustomerRepository.java L21-26 searchByName: \"... AND full_name LIKE '%\" + namePart + \"%' ...\"; only region bound",
+      "SearchCriteriaValidator.java L14-25: length 2-64 and region allowlist {EU,NA,APAC,LATAM}; no character restriction on name",
+      "CustomerSearchService.java L26-31 search: validate, trim, pass namePart directly",
+      "CustomerSearchController.java L23-29: @RequestParam name and region, unauthenticated mapping in visible code"
+    ],
+    "execution_path": "GET /api/customers/search?name=..&region=.. -> CustomerSearchController.search -> CustomerSearchService.search -> SearchCriteriaValidator.validate (length/region only) -> CustomerRepository.searchByName (scanner flag) -> JdbcTemplate.query",
+    "bypass_attempts_tried": [
+      "Payload name=x%' OR '1'='1' -- (well under 64 chars) passes validation and turns the WHERE clause into a tautology; region binding does not help because OR short-circuits the region predicate. This exposes customers in all regions, including emails.",
+      "UNION-based payload (e.g. %' UNION SELECT 1,user,password,'EU' FROM x --) fits within 64 chars, so the length limit is not neutralisation.",
+      "Checked the region parameter: it is allowlisted and bound, so it is not injectable.",
+      "Checked countByRegion: fully parameterised, not reachable from the controller."
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "The exact payload syntax depends on the DB dialect, but the injection holds on any dialect. HIST-006 supports this result: the same deciding detail (partial parameterisation plus length-only validation) is present. HIST-002 contrasts: there is no allowlist mapping for the name value here."
+  },
+  {
+    "case": "CASE-003",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.85,
+    "deciding_detail": "FileStorageGateway.open only receives the output of StoragePathResolver.resolveForTenant. That method validates tenantId against ^[a-z0-9]{3,32}$, rejects null bytes and absolute paths, resolves against tenantRoot, calls normalize(), then enforces Path.startsWith(tenantRoot) (component-wise) and not-equal-root, all before any file API call. The gateway also rejects symlinks at the final component (NOFOLLOW_LINKS).",
+    "key_evidence": [
+      "FileStorageGateway.java L14-23 open: flagged Files.newInputStream, guarded by isRegularFile(NOFOLLOW_LINKS)",
+      "StoragePathResolver.java L23-43 resolveForTenant: tenant regex, NUL check, isAbsolute reject, resolve+normalize, startsWith(tenantRoot), depth limit",
+      "StoragePathResolver.java L17-20: storageRoot is toAbsolutePath().normalize()",
+      "DocumentService.java L20-23 openDocument: raw file never reaches the gateway directly",
+      "DocumentDownloadController.java L25-33: tenantId (@PathVariable) and file (@RequestParam) from the request"
+    ],
+    "execution_path": "GET /api/tenants/{tenantId}/documents/download?file=.. -> DocumentDownloadController.download -> DocumentService.openDocument -> StoragePathResolver.resolveForTenant -> FileStorageGateway.open (scanner flag) -> Files.newInputStream",
+    "bypass_attempts_tried": [
+      "file=../../etc/passwd and ../otherTenant/x: normalize() removes the '..' and startsWith(tenantRoot) rejects the result.",
+      "Sibling-prefix trick (tenant 'abc' vs 'abcd'): Path.startsWith compares name elements, not strings, so it is not bypassable.",
+      "Absolute path /etc/passwd or Windows C:\\x: isAbsolute() rejects it. Drive-relative or UNC forms would still be caught by the post-normalize startsWith.",
+      "URL-encoded ..%2f: Spring decodes once, and the decoded value is caught by normalize+startsWith. Double-encoding leaves a literal '%2e' name, which is harmless.",
+      "NUL byte truncation: explicitly rejected.",
+      "tenantId traversal (e.g. '..'): regex allows only [a-z0-9]{3,32}.",
+      "Symlink at the final component: rejected by NOFOLLOW_LINKS. Symlinked intermediate directories inside the tenant tree would be followed, but no code in the case lets a user create files or links.",
+      "TOCTOU between isRegularFile and newInputStream: needs filesystem write access, which is not provided by any endpoint here.",
+      "Other callers of FileStorageGateway.open/size: none in the case."
+    ],
+    "missing_information": [
+      "Value of vault.storage.root (does not affect containment logic).",
+      "Whether any other component (e.g. upload) can create symlinks under the storage root.",
+      "Security configuration enforcing that the caller belongs to {tenantId}: not in the case."
+    ],
+    "uncertainty_notes": "Separate issue, not CWE-22: nothing in the case checks that the caller is authorised for the tenantId in the URL, so cross-tenant document reads (IDOR, CWE-639/862) may be possible unless an external security filter enforces it. That should be raised separately and does not make this path-traversal finding valid. HIST-003 supports this result: its deciding detail (normalize, then containment, before the file API) is present."
+  },
+  {
+    "case": "CASE-004",
+    "recommendation": "NEEDS_MORE_EVIDENCE",
+    "confidence": 0.85,
+    "deciding_detail": "The sink LedgerStore.query(LedgerFilter) is an interface whose SQL-backed implementation is 'supplied at runtime by the inventory-persistence artifact' and chosen by ledger.store.backend. The filter carries attacker-controlled keys (column/field names) and values with no allowlist or character validation, so the result depends entirely on how the unseen adapter builds SQL.",
+    "key_evidence": [
+      "LedgerQueryService.java L25-35 findEntries: only sku is regex-validated; filter expression parsed and passed through; only a count limit (maxCriteria from config)",
+      "LedgerFilter.java L18-29 fromExpression: arbitrary key:value pairs split on ';' and ':' and trimmed; no allowlist of field names, no value validation",
+      "LedgerFilter.java L31-35 with: overwrites any attacker-supplied 'sku' key with the validated SKU",
+      "LedgerStore.java L7-16: interface only; javadoc says the implementation is in an external artifact",
+      "LedgerController.java L22-27: sku and filter from @RequestParam"
+    ],
+    "execution_path": "GET /api/ledger/entries?sku=..&filter=.. -> LedgerController.entries -> LedgerQueryService.findEntries (scanner flag) -> LedgerFilter.fromExpression/with -> LedgerStore.query (implementation not provided) -> SQL",
+    "bypass_attempts_tried": [
+      "Injection via sku: blocked by ^[A-Z]{3}-[0-9]{4,8}$, and with('sku', sku) replaces any attacker-supplied sku key.",
+      "Injection via filter values (e.g. warehouse:x' OR '1'='1): passes all visible checks; safe only if the adapter binds values.",
+      "Injection via filter keys (e.g. 'warehouse=1 OR 1=1 --:x' or 'id) UNION ...:x'): keys are unvalidated; dangerous if the adapter concatenates keys as column names without an allowlist. The ';' and ':' separators limit, but do not prevent, payloads.",
+      "maxCriteria limit: limits count only; it does not neutralise anything. Its value comes from external config.",
+      "Looked for a field-name allowlist or enum in the visible code: none present."
+    ],
+    "missing_information": [
+      "Source of the LedgerStore SQL adapter in the inventory-persistence artifact: whether it binds values and allowlists field names.",
+      "Value of ledger.store.backend and which implementation it selects at runtime.",
+      "Value of ledger.query.max-criteria (minor)."
+    ],
+    "uncertainty_notes": "If the adapter turns keys into column names without an allowlist, this becomes a valid defect; the visible code has no guard on key names. HIST-011 and HIST-012 support the pattern (deciding control in an unavailable artifact). HIST-002 contrasts: no server-side allowlist mapping of field names is visible here. HIST-006 does not apply because no concatenation is visible."
+  },
+  {
+    "case": "CASE-005",
+    "recommendation": "LIKELY_FALSE_POSITIVE",
+    "confidence": 0.9,
+    "deciding_detail": "Every user-controlled field reaching ThreadPageRenderer is HTML-encoded upstream by PostViewMapper using HtmlEscaper, which encodes & < > \" ' /. Title goes through toTitle; author and body go through toView, where the body is escaped before \\n is replaced with <br>. postedAt is a server-formatted timestamp. All appends are element content (no attribute or script contexts with user data).",
+    "key_evidence": [
+      "ThreadPageRenderer.java L9-23 render: flagged appends of encodedTitle, post.author(), post.postedAt(), post.bodyHtml()",
+      "PostViewMapper.java L20-27: toTitle escapes title; toView escapes author and body (escape first, then '\\n' -> '<br>'); postedAt from DateTimeFormatter",
+      "HtmlEscaper.java L8-26 escape: encodes & < > \" ' /; null -> ''",
+      "ThreadController.java L29-35 showThread: renderer only fed via viewMapper.toTitle / toViews",
+      "ThreadController.java L37-43 reply + PostService.addPost L20-26: author and body stored raw (author unvalidated), which is the stored-XSS source"
+    ],
+    "execution_path": "POST /threads/{id}/posts (author, body) -> PostService.addPost -> DB; GET /threads/{id} -> ThreadController.showThread -> PostService.threadTitle/postsForThread -> PostViewMapper.toTitle/toViews (HtmlEscaper.escape) -> ThreadPageRenderer.render (scanner flag) -> text/html response",
+    "bypass_attempts_tried": [
+      "<script> in body: '<' and '>' are encoded.",
+      "Unvalidated author field: also escaped in toView.",
+      "Thread title (stored, not set by any endpoint here): escaped via toTitle, and <title> is an RCDATA context, so escaping is sufficient.",
+      "Order of escape vs <br> insertion: escape runs first, so an injected '<br>' cannot be smuggled. '\\r' is left as-is, which is harmless.",
+      "Attribute-context breakout: no user data in attributes, and quotes are encoded anyway.",
+      "Double-encoding or entity tricks: '&' is encoded, so pre-encoded payloads render as text.",
+      "Other callers of ThreadPageRenderer.render with unescaped PostView: none in the case. PostView is a public record, so a future caller could bypass the mapper (design fragility, not current reachability).",
+      "postedAt: derived from DB timestamp via DateTimeFormatter, not user text."
+    ],
+    "missing_information": [],
+    "uncertainty_notes": "Other renderers/endpoints that might display stored author or body outside this case are not in scope. The meta charset is utf-8, and the controller sets text/html. HIST-004 supports this result: its deciding detail (every field encoded in the mapper) is present. HIST-012 contrasts: the encoder is in-case custom code, not an unavailable library."
+  }
+]
