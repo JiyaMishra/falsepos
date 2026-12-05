@@ -54,6 +54,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+force-exclude = true  # honour the excludes below when pre-commit passes file names
 src = ["src", "test", "scripts"]
 # Shipped sample data and the browser UI are not Python we lint.
 # The UI and its tests belong to the UI work stream and are left as their owner wrote them.

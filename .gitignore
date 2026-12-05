@@ -25,3 +25,10 @@ official_data/
 .idea/
 .vscode/
 node_modules/
+
+# Tool caches and reports
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
