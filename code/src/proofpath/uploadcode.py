@@ -25,7 +25,7 @@ class BadArchiveError(ValueError):
 
 
 class ZipUploadSnapshot(Snapshot):
-    def __init__(self, snapshot_id: str, data: bytes):
+    def __init__(self, snapshot_id: str, data: bytes, *, include_text_files: bool = False):
         if not NAME_RE.fullmatch(snapshot_id or ""):
             raise BadArchiveError("The name may only use letters, numbers, dots, dashes and underscores.")
         if len(data) > MAX_ZIP_BYTES:
@@ -38,13 +38,13 @@ class ZipUploadSnapshot(Snapshot):
         self._text: dict[str, str] = {}
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
-                self._read_all(z)
+                self._read_all(z, include_text_files)
         except zipfile.BadZipFile as e:
             raise BadArchiveError("That file is not a valid zip.") from e
         if not self._text:
             raise BadArchiveError("No readable source or config files were found in that zip.")
 
-    def _read_all(self, z: zipfile.ZipFile) -> None:
+    def _read_all(self, z: zipfile.ZipFile, include_text_files: bool) -> None:
         infos = [i for i in z.infolist() if not i.is_dir()]
         if sum(i.file_size for i in infos) > MAX_TOTAL_BYTES:
             raise BadArchiveError("The zip expands to too much data (limit 100 MB).")
@@ -63,7 +63,8 @@ class ZipUploadSnapshot(Snapshot):
             if SECRET_NAMES.match(base):
                 self.skipped["secret_like"] += 1
                 continue
-            if base not in ALLOWED_NAMES and posixpath.splitext(base)[1].lower() not in ALLOWED_SUFFIXES:
+            if (not include_text_files and base not in ALLOWED_NAMES
+                    and posixpath.splitext(base)[1].lower() not in ALLOWED_SUFFIXES):
                 self.skipped["other_type"] += 1
                 continue
             if info.file_size > MAX_FILE_BYTES:
@@ -73,9 +74,13 @@ class ZipUploadSnapshot(Snapshot):
                 self.truncated = True
                 break
             try:
-                self._text[rel] = z.read(info).decode("utf-8")
+                data = z.read(info)
+                if b"\x00" in data:
+                    self.skipped["other_type"] += 1
+                    continue
+                self._text[rel] = data.decode("utf-8")
             except UnicodeDecodeError:
-                continue
+                self.skipped["other_type"] += 1
 
     def files(self) -> list[str]:
         return sorted(self._text)

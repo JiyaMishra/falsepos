@@ -21,7 +21,7 @@
   </nav>
   <div class="actions">
     <button class="primary" id="btn-demo" title="Load the synthetic demo findings (and the official cases, if installed) and analyse them">Load demo data</button>
-    <button id="btn-upload" title="Upload a JSON or CSV export from your scanner">Upload findings</button>
+    <button id="btn-upload" aria-haspopup="dialog">Upload</button>
     <button class="ghost" id="btn-tour" title="A guided walk-through that highlights one thing at a time">Show me</button>
     <button class="ghost" id="btn-demotour" title="A full walkthrough of every part of the app">Demo</button>
     <button class="ghost icon" id="btn-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">⌨</button>
@@ -31,13 +31,18 @@
 <nav id="journey" aria-label="Your progress" hidden></nav>
 <div id="hint" aria-live="polite" hidden></div>
 <main id="view" tabindex="-1"></main>
-<input type="file" id="file" accept=".json,.csv" hidden>
+<input type="file" id="source-folder" aria-label="Source folder" webkitdirectory multiple hidden>
+<input type="file" id="scan-files" aria-label="Scan results files" accept=".json,.csv" multiple hidden>
+<input type="file" id="scan-folder" aria-label="Scan results folder" webkitdirectory multiple hidden>
 <div id="pop" role="dialog" hidden></div>
 <div id="modal" hidden></div>
 <div id="tour" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="/static/journey.js"></script>
 <script src="/static/panels.js"></script>
+<script src="/static/vendor/ignore-7.0.5.js"></script>
+<script src="/static/vendor/fflate-0.8.2.js"></script>
+<script src="/static/folder-upload.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

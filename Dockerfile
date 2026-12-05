@@ -23,9 +23,7 @@ COPY code/pytest.ini ./pytest.ini
 COPY code/src ./src
 COPY code/test ./test
 COPY code/scripts ./scripts
-# The organisers' data zip is NOT in this repo or the image. Mount it read-only at run time if you have it:
-#   docker run -v "$PWD/official_data:/app/official:ro" ...   (the app looks for /app/official/<zip name>)
-# Without it the app runs on the team-created synthetic data only.
+COPY ["docs/Data and FAQs/Campus_Grad_AI_Vulnerability_Investigator_upload.zip", "./official/"]
 
 # Run as a non-root user. The app only ever reads code samples; it never writes to them.
 RUN useradd --create-home --uid 10001 appuser && chown -R appuser /app

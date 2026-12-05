@@ -15,14 +15,16 @@ OFFICIAL_ZIP_NAME = "Campus_Grad_AI_Vulnerability_Investigator_upload.zip"
 def official_zip() -> Path | None:
     """Locate the organisers' data zip without copying or changing it.
 
-    The zip is NOT included in this repository. Order searched:
-    $PROOFPATH_OFFICIAL_ZIP, then <repo>/official_data/<zip name>, then /app/official/<zip name> (a Docker volume).
+    Search the explicit override, the organiser's folder in the team repository, the
+    optional local override directory, and the data packaged in the Docker image.
     Returns None when it is absent: the app then runs on the team-created synthetic data only.
     """
     candidates = []
     if os.environ.get("PROOFPATH_OFFICIAL_ZIP"):
         candidates.append(Path(os.environ["PROOFPATH_OFFICIAL_ZIP"]))
-    candidates.append(PACKAGE_DIR.parents[2] / "official_data" / OFFICIAL_ZIP_NAME)
+    root = PACKAGE_DIR.parents[2]
+    candidates.append(root / "docs" / "Data and FAQs" / OFFICIAL_ZIP_NAME)
+    candidates.append(root / "official_data" / OFFICIAL_ZIP_NAME)
     candidates.append(Path("/app/official") / OFFICIAL_ZIP_NAME)
     for path in candidates:
         if path.is_file():

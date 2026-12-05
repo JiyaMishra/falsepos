@@ -1,21 +1,23 @@
-# ProofPath: evidence-based triage for security scanner findings
+# ProofPath · CodeItOn UC07 · Team 35
 
-ProofPath helps a security analyst decide whether a scanner finding is real or a false positive. For each finding it:
-- reads the code snapshot that was scanned;
-- traces every route from an entry point (endpoint, filter, scheduled job…) to the flagged line;
-- checks each route for a relevant guard;
-- weighs the result against a catalogue of documented false-positive rules.
+## Problem
+
+Security scanner findings take time to investigate because analysts must locate the affected code, trace how it is reached, and verify that any safeguards actually cover the reported issue. Closing a real vulnerability as a false positive is the most costly triage error.
+
+## Solution
+
+ProofPath matches findings to read-only code snapshots, traces routes to the reported line, and evaluates the safeguards on each route against a catalogue of false-positive rules. It records missing evidence and offers a recommendation for human review.
 
 The result is a recommendation (**false positive**, **needs manual review** or **true positive**), backed by:
 - two explainable scores, each with an itemised receipt;
 - clickable evidence for and against;
 - a plain sentence saying why, and what would change the recommendation.
 
-The engine is fully deterministic: no AI model, no randomness, no network. A person always makes the final decision.
+The engine uses deterministic rules and static analysis. A person always makes the final decision.
 
 ## Features
 
-- **Upload or demo.** Upload JSON or CSV scanner exports, with duplicate detection and row-level error reporting, or load the synthetic demo with one click.
+- **Upload or demo.** Upload a source folder filtered by its `.gitignore` files, then import JSON or CSV scan results by selecting files or a folder. You can also load the bundled demo in one click.
 - **Per-route guard analysis.** Each route into the flagged code is judged on its own: one unprotected route is enough for a real problem. Guards are matched to the weakness type (CWE). An authorization check, for example, does not excuse an XSS finding.
 - **False-positive rule catalogue.** 17 rules across 7 families: dead code, test-only code, sanitised input, externalised secrets, auth, dependencies and configuration. Each rule lists the evidence it needs and the facts that rule it out.
 - **Two scores with receipts.** *FP confidence* and *evidence quality*, each broken down factor by factor with weights and points. Weights and thresholds come from YAML config. A safety guard sends "looks safe but thin evidence" cases to a person.
@@ -29,44 +31,55 @@ The engine is fully deterministic: no AI model, no randomness, no network. A per
 - **Export.** JSON, Markdown, or a self-contained print-ready HTML evidence report.
 - **Self-explanatory UI.** A guided first-visit tour, plain-language labels, glossary tooltips, and "Explain this" on every score. Colours are green / amber / red, always with text. Empty, loading and error states are clear.
 
-## Run without Docker
+## Architecture
+
+![ProofPath architecture](artifacts/arch/proofpath.svg)
+
+The browser filters and packages source files, and FastAPI validates both source snapshots and scanner imports. The Python engine traces Java/Spring routes, checks guards by weakness type, and produces FP confidence and evidence quality scores. Reviewers can inspect the evidence, record decisions, and export reports.
+
+## How to run
+
+### Docker
+
+From the root of this repository, with Docker running:
+
+```bash
+docker compose up --build -d
+```
+
+Open ProofPath at `http://127.0.0.1:8080` and choose **Load demo data**. The image includes the official dataset. Run `docker compose down` to stop the app. Set `PROOFPATH_PORT` before starting Compose if port 8080 is in use.
+
+### Local Python
 
 Needs Python 3.12 or newer.
 
 ```bash
-git clone https://github.com/JiyaMishra/falsepos.git
-cd falsepos
 python3 -m venv .venv
 .venv/bin/pip install -r code/requirements.txt
 cd code
 PYTHONPATH=src ../.venv/bin/python -m proofpath.main
 ```
 
-Open **http://localhost:8080**. Stop it with `Ctrl + C`. To use another port, prefix the command with `APP_PORT=8081`.
-
-## Run with Docker
-
-With Docker Desktop or Docker Engine with Compose running, start ProofPath from the repository root.
-
-```bash
-docker compose up --build -d
-```
-
-Open [ProofPath](http://127.0.0.1:8080). Run `docker compose down` to stop it. Compose publishes the app on loopback and mounts `official_data/` read-only. The demo loads the team-created data and includes the official cases when the ZIP is present in that directory.
-
-Set `PROOFPATH_PORT` if port 8080 is in use. Set `PROOFPATH_DATA_DIR` to mount an existing directory containing the official ZIP. For example, use the team checkout directly from PowerShell.
+For PowerShell, run these commands from the repository root:
 
 ```powershell
-$env:PROOFPATH_PORT = '8081'
-$env:PROOFPATH_DATA_DIR = 'C:/path/to/team-repo/docs/Data and FAQs'
-docker compose up --build -d
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r code/requirements.txt
+$env:PYTHONPATH = 'code/src'
+.\.venv\Scripts\python.exe -m proofpath.main
 ```
 
-Open [ProofPath on port 8081](http://127.0.0.1:8081) when using that override.
+Open `http://127.0.0.1:8080`. Press `Ctrl+C` to stop it.
 
-## Desktop app (use your own code folder)
+### Upload your own files
 
-The plain web app and Docker can only read code that was built into them. The desktop mode runs ProofPath on your own computer, in its own window, so you can pick any code folder with the system's folder dialog. Nothing is uploaded.
+1. Choose **Upload → Upload source folder**. The browser applies root and nested `.gitignore` rules and previews how many files will be included.
+2. Set the repository name to match the `repository_name` in the scan results, then upload the snapshot.
+3. Choose **Upload → Upload scan results**. Use **Select files** for one or more JSON or CSV exports, or **Select folder** to include exports from a folder and its subfolders. Review the import summary, then choose **Analyse now**.
+
+### Desktop mode
+
+Desktop mode can also read a folder directly from your own computer. Its local server listens on loopback.
 
 ```bash
 python3 -m venv .venv
@@ -79,20 +92,22 @@ Open **Code snapshots**, press **Browse…**, choose the folder, and give it the
 
 Safety rules in this mode: read-only (nothing is written or run), source and config files only, `.env`, keys and certificates are skipped, links that leave the folder are ignored, the home folder, system folders and key folders are refused, the server listens on `127.0.0.1` only, and the commit and branch are read from `.git/HEAD` without running git. Local folders are available only in this mode (`PROOFPATH_LOCAL=1`); the Docker image refuses them.
 
-## Run the tests
+### Run the tests
 
 ```bash
 cd code
 ../.venv/bin/python -m pytest              # all tests, offline, about 10 s
 ```
 
-Inside Docker, with the network switched off:
+Inside Docker, with the network disabled:
 
 ```bash
-docker run --rm --network=none proofpath:local python -m pytest -q
+docker compose build
+docker run --rm --network=none proofpath:local python -m pytest -o addopts='' -q
+node --test code/test/test_folder_upload.cjs
 ```
 
-Tests for the official cases are skipped when the ZIP is unavailable. To include them, pass the directory containing the ZIP as a read-only bind mount at `/app/official`.
+The image runs the Python tests with the official cases. The optional browser-side test harness uses Node.js and can run from the checkout.
 
 ## A 2-minute click-through of the demo
 
@@ -114,9 +129,9 @@ Press `?` at any time to see the keyboard shortcuts.
 ## Project structure
 
 ```
-falsepos/
+codeiton26-uc07-t35/
 ├── Dockerfile              # python:3.12-slim, non-root user, healthcheck
-├── compose.yaml            # local web app and read-only official data mount
+├── compose.yaml            # local web app on loopback
 ├── .env.example            # every environment variable the app reads
 ├── docs/BUILD_PLAN.md      # the build plan the project followed, with progress log
 └── code/
@@ -140,7 +155,7 @@ falsepos/
 
 ## Tech stack
 
-Python 3.12+, with a plain HTML/CSS/JavaScript frontend: no framework, no npm, no build step. All dependencies are pinned in `code/requirements.txt`:
+Python 3.12+, with a plain HTML/CSS/JavaScript frontend and no build step. Python dependencies are pinned in `code/requirements.txt`. The browser libraries are bundled locally:
 
 | Package | Version | Licence | Used for |
 |---|---|---|---|
@@ -154,20 +169,12 @@ Python 3.12+, with a plain HTML/CSS/JavaScript frontend: no framework, no npm, n
 | PyYAML | 6.0.2 | MIT | rule catalogue and score configs |
 | javalang | 0.13.0 | MIT | Java parsing (regex fallback for newer syntax) |
 | pytest | 8.3.4 | MIT | tests |
+| ignore | 7.0.5 | MIT | applies project `.gitignore` rules before upload |
+| fflate | 0.8.2 | MIT | packages selected source files in the browser |
 
-## Official data (not included)
+## Data and evaluation
 
-The organisers' official data package is **not included** in this repository. It contains:
-- 20 official findings with their code snapshots;
-- 12 historical cases.
-
-ProofPath works without it, on the synthetic data alone. If you have the package, the app reads the zip in place and never unpacks or modifies it. Do either of the following:
-- set `PROOFPATH_OFFICIAL_ZIP=/absolute/path/to/Campus_Grad_AI_Vulnerability_Investigator_upload.zip`; or
-- put the zip at `official_data/Campus_Grad_AI_Vulnerability_Investigator_upload.zip`. That folder is git-ignored.
-
-Docker Compose mounts `official_data/` automatically. Use `PROOFPATH_DATA_DIR` to point it at another directory.
-
-With the zip, the demo grows from 52 to 72 findings. The history panel also lists similar past cases, and CASE-006 becomes the showcase: its suggested fix flips the result from red to green.
+The app reads the [organizer ZIP](docs/Data%20and%20FAQs/Campus_Grad_AI_Vulnerability_Investigator_upload.zip) in place. The demo includes its 20 current findings and 52 team-created findings. The 12 historical cases provide review context. The [evaluation report](docs/truth_table/RESULTS.md) compares the latest verdicts on all 20 cases to the team's independently reviewed labels.
 
 ## Known limitations
 
@@ -179,8 +186,12 @@ With the zip, the demo grows from 52 to 72 findings. The history panel also list
 - **Time saved is an estimate** built on stated assumptions (minutes per finding), not a measurement.
 - **No sign-in.** Reviewer names are self-declared. Run it locally or behind your own access control.
 
-## Data and safety note
+## Security
 
-All data in this repository is **team-created synthetic data**. None of it is real code, a real company, a real vulnerability or a real credential. The sample repositories deliberately contain fake secrets (such as `sk_test_synthetic_000000` and `fixture-only-pass`) so that the hard-coded-secret checks have something to find.
+The supplied data is synthetic. ProofPath treats uploaded code as read-only data and never executes it. The browser filters source files before transmission, and the server validates the archive paths, size and file types. It excludes sensitive file patterns from snapshots. Compose binds to loopback, and analysis runs offline. Use your own access controls if multiple people need to use a shared instance.
 
-ProofPath **never auto-closes a finding**. It only recommends. Every finding stays open until a named person records a decision, and every action is written to the audit trail.
+Every finding stays open until a named reviewer records a decision. Overrides require a reason, and the audit trail records review events. The interface shows the evidence and assumptions behind each recommendation.
+
+## Team
+
+Team 35 owns the analysis engine, its evaluation, the review workflow, and the submission. Roster from the [organizer manifest](submission.yaml): `prabhavism`, `filo8856`, `Priyanshu-32676`, `LowSpecIshaan`, and `JiyaMishra`.

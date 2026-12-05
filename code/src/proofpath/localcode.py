@@ -35,17 +35,28 @@ def validate_local_root(path: str) -> Path:
         raise UnsafePathError("choose a folder first")
     if re.match(r"^[a-z][a-z0-9+.-]*://|^git@", path.strip(), re.I):
         raise UnsafePathError("remote locations are never contacted; choose a folder on this computer")
-    root = Path(path.strip()).expanduser().resolve()
-    if not root.is_dir():
-        raise FileNotFoundError(f"{path!r} is not a folder")
-    if root in BLOCKED_ROOTS or root == _HOME or root == _HOME.parent:
+    candidate = Path(path.strip()).expanduser()
+    if candidate.drive.startswith("\\\\"):
+        raise UnsafePathError("remote locations are never contacted; choose a folder on this computer")
+    root = candidate.resolve()
+    anchor = Path(root.anchor)
+    if root in (anchor, _HOME, _HOME.parent):
         raise UnsafePathError(f"{root} is too broad; choose the project folder itself")
-    for blocked in BLOCKED_ROOTS:
-        if blocked != Path("/") and root.is_relative_to(blocked) and not str(root).startswith(("/var/folders", "/private/var/folders", "/private/tmp", "/tmp")):
+    system_folders = [anchor.joinpath(*blocked.parts[1:]) for blocked in BLOCKED_ROOTS if len(blocked.parts) > 1]
+    if os.name == "nt":
+        system_folders.extend(
+            Path(os.environ[name]).resolve()
+            for name in ("WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+            if os.environ.get(name)
+        )
+    for blocked in system_folders:
+        if root.is_relative_to(blocked) and not str(root).startswith(("/var/folders", "/private/var/folders", "/private/tmp", "/tmp")):
             raise UnsafePathError(f"{root} is a system folder and cannot be read")
     for name in BLOCKED_UNDER_HOME:
         if root.is_relative_to(_HOME / name):
             raise UnsafePathError(f"{root} holds personal settings or keys and cannot be read")
+    if not root.is_dir():
+        raise FileNotFoundError(f"{path!r} is not a folder")
     return root
 
 
