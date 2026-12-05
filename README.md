@@ -29,20 +29,26 @@ The engine is fully deterministic: no AI model, no randomness, no network. A per
 - **Export.** JSON, Markdown, or a self-contained print-ready HTML evidence report.
 - **Self-explanatory UI.** A guided first-visit tour, plain-language labels, glossary tooltips, and "Explain this" on every score. Colours are green / amber / red, always with text. Empty, loading and error states are clear.
 
-## Run without Docker
+## Quick start
 
 Needs Python 3.12 or newer.
 
 ```bash
 git clone https://github.com/JiyaMishra/falsepos.git
 cd falsepos
-python3 -m venv .venv
-.venv/bin/pip install -r code/requirements.txt
-cd code
-PYTHONPATH=src ../.venv/bin/python -m proofpath.main
+make install   # .venv with every dependency pinned
+make run       # http://localhost:8080
 ```
 
-Open **http://localhost:8080**. Stop it with `Ctrl + C`. To use another port, prefix the command with `APP_PORT=8081`.
+Stop it with `Ctrl + C`. To use another port, prefix the command with `APP_PORT=8081`.
+
+Without `make`:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r code/requirements-dev.txt
+cd code && PYTHONPATH=src ../.venv/bin/python -m proofpath
+```
 
 ## Run with Docker
 
@@ -69,10 +75,8 @@ Open [ProofPath on port 8081](http://127.0.0.1:8081) when using that override.
 The plain web app and Docker can only read code that was built into them. The desktop mode runs ProofPath on your own computer, in its own window, so you can pick any code folder with the system's folder dialog. Nothing is uploaded.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r code/requirements-desktop.txt
-cd code
-PYTHONPATH=src ../.venv/bin/python -m proofpath.desktop
+make install
+make desktop   # installs pywebview from code/requirements-desktop.txt, then opens the window
 ```
 
 Open **Code snapshots**, press **Browse…**, choose the folder, and give it the same name as `repository_name` in your findings. Then select it and press **Analyse selected**. Without `pywebview` the same command opens your browser instead, and you type the folder path.
@@ -82,17 +86,22 @@ Safety rules in this mode: read-only (nothing is written or run), source and con
 ## Run the tests
 
 ```bash
-cd code
-../.venv/bin/python -m pytest              # all tests, offline, about 10 s
+make test      # full pytest suite, offline, about 20 s
+make golden    # every verdict still matches code/test/data/golden_verdicts.json
+make lint      # ruff lint and format check
+make check     # all three, as CI runs them
 ```
 
 Inside Docker, with the network switched off:
 
 ```bash
-docker run --rm --network=none proofpath:local python -m pytest -q
+make docker-test   # or: docker run --rm --network=none proofpath:local python -m pytest -q
 ```
 
-Tests for the official cases are skipped when the ZIP is unavailable. To include them, pass the directory containing the ZIP as a read-only bind mount at `/app/official`.
+Tests for the official cases skip themselves when the ZIP is unavailable. To include them, set
+`PROOFPATH_OFFICIAL_ZIP` (see `.env.example`), or in Docker pass the directory containing the ZIP as a read-only bind
+mount at `/app/official`. Set `PROOFPATH_BENCH_DIR` as well to check all 172 golden verdicts (52 synthetic,
+20 official, 100 benchmark).
 
 ## A 2-minute click-through of the demo
 
@@ -115,32 +124,40 @@ Press `?` at any time to see the keyboard shortcuts.
 
 ```
 falsepos/
-├── Dockerfile              # python:3.12-slim, non-root user, healthcheck
-├── compose.yaml            # local web app and read-only official data mount
-├── .env.example            # every environment variable the app reads
-├── docs/BUILD_PLAN.md      # the build plan the project followed, with progress log
+├── README.md, CONTRIBUTING.md, CHANGELOG.md
+├── Makefile                 # install, run, desktop, test, golden, lint, format, check, docker
+├── Dockerfile, compose.yaml # python:3.12-slim, non-root, healthcheck; loopback port, read-only data mount
+├── .env.example             # every environment variable the app reads
+├── .github/workflows/ci.yml # lint, tests (3.12, 3.13), golden check, tests in Docker offline
+├── .pre-commit-config.yaml  # ruff lint/format and file hygiene on commit
+├── docs/                    # architecture, build plan, truth table results (index: docs/README.md)
 └── code/
-    ├── requirements.txt    # pinned dependencies
-    ├── pytest.ini
-    ├── scripts/build_team_data.py   # regenerates the synthetic data (needs the official zip for inventory rows)
+    ├── pyproject.toml       # package metadata, pytest and ruff configuration
+    ├── requirements.txt     # pinned runtime dependencies
+    ├── requirements-dev.txt # pinned test and lint tools
+    ├── requirements-desktop.txt # pywebview for the desktop window
+    ├── scripts/             # golden.py, evaluate.py, compare_truth_table.py, build_team_data.py
     ├── src/
-    │   ├── data/           # team-created synthetic data: 3 sample repos, 52 findings, inventory,
-    │   │                   #   rule catalogue, score configs, history map, labels
+    │   ├── data/            # team-created synthetic data: 3 sample repos, 52 findings, inventory,
+    │   │                    #   rule catalogue, score configs, history map, labels
     │   └── proofpath/
-    │       ├── main.py, api.py, service.py          # FastAPI app, REST API, in-memory service
-    │       ├── ingest.py, enrich.py, repos.py       # loading findings, context, read-only snapshots
-    │       ├── javaindex.py, callgraph.py, paths.py # Java parsing, call graph, entry points, route tracing
-    │       ├── guards.py, artifacts.py              # guard detection, Spring Security / config files
-    │       ├── rules.py, rule_checks.py             # false-positive rule engine and the 17 checks
-    │       ├── scoring.py, verdict.py, history.py   # scores, classification, sentences, flips, past cases
-    │       ├── seal.py, audit.py, export.py, whatif.py
-    │       └── web/        # index.html, app.css, app.js (plain HTML/CSS/JS, no build step)
-    └── test/               # pytest suite (unit, golden, API, UI contract, end-to-end)
+    │       ├── main.py      # FastAPI app entry point (python -m proofpath)
+    │       ├── desktop.py   # desktop window entry point (python -m proofpath.desktop)
+    │       ├── core/        # models, file schemas, settings, data locations
+    │       ├── ingest/      # scanner findings, inventory enrichment, local folders, code uploads
+    │       ├── analysis/    # Java indexing, call graph, routes, guards per route
+    │       ├── rules/       # false-positive rule engine and its 17 checks
+    │       ├── decision/    # scores, verdict, history links, what-if, seal
+    │       ├── app/         # REST API, service state, audit trail, exports
+    │       └── web/         # index.html, app.css, app.js, journey.js, panels.js (no build step)
+    └── test/                # pytest suite: unit, golden, mutation, API, UI contract, end-to-end
 ```
+
+How the pieces fit together, and the old-to-new module map, are in [docs/architecture.md](docs/architecture.md).
 
 ## Tech stack
 
-Python 3.12+, with a plain HTML/CSS/JavaScript frontend: no framework, no npm, no build step. All dependencies are pinned in `code/requirements.txt`:
+Python 3.12+, with a plain HTML/CSS/JavaScript frontend: no framework, no npm, no build step. Runtime dependencies are pinned in `code/requirements.txt` (transitive packages included) and test tools in `code/requirements-dev.txt`. The main ones:
 
 | Package | Version | Licence | Used for |
 |---|---|---|---|
@@ -154,6 +171,7 @@ Python 3.12+, with a plain HTML/CSS/JavaScript frontend: no framework, no npm, n
 | PyYAML | 6.0.2 | MIT | rule catalogue and score configs |
 | javalang | 0.13.0 | MIT | Java parsing (regex fallback for newer syntax) |
 | pytest | 8.3.4 | MIT | tests |
+| ruff | 0.17.6 | MIT | linting and formatting (dev only) |
 
 ## Official data (not included)
 
@@ -184,3 +202,7 @@ With the zip, the demo grows from 52 to 72 findings. The history panel also list
 All data in this repository is **team-created synthetic data**. None of it is real code, a real company, a real vulnerability or a real credential. The sample repositories deliberately contain fake secrets (such as `sk_test_synthetic_000000` and `fixture-only-pass`) so that the hard-coded-secret checks have something to find.
 
 ProofPath **never auto-closes a finding**. It only recommends. Every finding stays open until a named person records a decision, and every action is written to the audit trail.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks to run before a pull request and the code conventions.
