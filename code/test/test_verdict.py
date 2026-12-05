@@ -1,5 +1,7 @@
 """Plan tasks 6.5-6.9: verdicts on real and fixture data."""
 
+import pytest
+
 from fixtures import needs_official
 from fixtures import investigate
 
@@ -31,6 +33,54 @@ def test_proof_unguarded_route_trace():
     v = fixture("open").verdict
     assert v.label is VerdictLabel.LIKELY_VALID
     assert v.proof.startswith("Unguarded route POST /api/y/{id}: Api.b (Api.java:5) → Svc.open")
+
+
+@pytest.mark.parametrize("properties,expected", [
+    ("<release>1.4.0</release>", VerdictLabel.LIKELY_VALID),
+    ("<release>2.0.1</release>", VerdictLabel.LIKELY_FALSE_POSITIVE),
+    ("<release>${other}</release><other>${release}</other>", VerdictLabel.NEEDS_MANUAL_REVIEW),
+    ("", VerdictLabel.NEEDS_MANUAL_REVIEW),
+])
+def test_maven_dependency_with_local_version_property(properties, expected):
+    pom = f"""<project><properties>{properties}</properties><dependencies>
+  <dependency><groupId>org.fixture</groupId><artifactId>parser</artifactId>
+    <version>${{release}}</version><scope>runtime</scope></dependency>
+</dependencies></project>"""
+    inv, ws = investigate({"pom.xml": pom}, "pom.xml", 2, cwe="1395", affected="org.fixture:parser:1.4.0")
+    verdict = analyse(ws, inv.finding).verdict
+    assert verdict.label is expected
+    assert "pom.xml:2" in verdict.why and "${release}" in verdict.why
+
+
+@pytest.mark.parametrize("lock_path,configuration,expected", [
+    ("gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.LIKELY_FALSE_POSITIVE),
+    ("gradle.lockfile", "testRuntimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
+    ("other/gradle.lockfile", "compileClasspath,runtimeClasspath", VerdictLabel.NEEDS_MANUAL_REVIEW),
+])
+def test_gradle_dynamic_version_requires_production_lock(lock_path, configuration, expected):
+    files = {
+        "build.gradle.kts": 'dependencyLocking { lockAllConfigurations() }\n'
+                            'dependencies {\n    implementation("org.fixture:parser:1.+")\n}\n',
+        lock_path: f"org.fixture:parser:1.9.2={configuration}\n",
+    }
+    inv, ws = investigate(files, "build.gradle.kts", 3, cwe="1395", affected="org.fixture:parser:1.4.0")
+    verdict = analyse(ws, inv.finding).verdict
+    assert verdict.label is expected
+    if expected is VerdictLabel.LIKELY_FALSE_POSITIVE:
+        assert "gradle.lockfile:1" in verdict.why
+
+
+def test_one_newer_module_does_not_clear_an_affected_production_dependency():
+    pom = """<project><dependencies>
+  <dependency><groupId>org.fixture</groupId><artifactId>parser</artifactId>
+    <version>{version}</version><scope>{scope}</scope></dependency>
+</dependencies></project>"""
+    files = {"pom.xml": pom.format(version="2.0.1", scope="compile"),
+             "worker/pom.xml": pom.format(version="1.4.0", scope="runtime")}
+    inv, ws = investigate(files, "pom.xml", 2, cwe="1395", affected="org.fixture:parser:1.4.0")
+    verdict = analyse(ws, inv.finding).verdict
+    assert verdict.label is VerdictLabel.LIKELY_VALID
+    assert "worker/pom.xml:2" in verdict.why
 
 
 @needs_official

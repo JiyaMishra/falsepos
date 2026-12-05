@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Iterable, Optional
 
-from proofpath.artifacts import compare_version, is_test_path, parse_affected, version_tuple
+from proofpath.artifacts import compare_version, is_test_path, matching_dependencies, parse_affected
 from proofpath.context import Investigation
 from proofpath.callgraph import mkey
 from proofpath.guards import _CONST_COLLECTION, _ENCODER_NAME, _LOOKUP, allowlist_in, relevant_kinds, route_guards
@@ -187,13 +187,12 @@ def _lib_deps(inv: Investigation, b: Builder):
     parsed = parse_affected(inv.finding.affected_version)
     if parsed is None:
         b.need("The affected library and version (the finding's affected_version is empty).")
-        return None, []
-    if inv.artifacts is None or not any(k == "manifest" for k in inv.artifacts.files.values()):
+        return None, None
+    if inv.artifacts is None or not any(k == "manifest" and p.rsplit("/", 1)[-1] != "gradle.lockfile"
+                                        for p, k in inv.artifacts.files.items()):
         b.need("A dependency manifest (pom.xml, build.gradle, requirements.txt or package.json) for this snapshot.")
         return parsed, None
-    group, artifact, _ = parsed
-    return parsed, [d for d in inv.artifacts.dependencies
-                    if d.artifact == artifact and (not group or not d.group or d.group == group)]
+    return parsed, matching_dependencies(parsed, inv.artifacts.dependencies)
 
 
 def _imports_of(inv: Investigation, group: str, artifact: str) -> list[tuple[str, int, str]]:
@@ -857,18 +856,17 @@ def version_mismatch(inv: Investigation, b: Builder) -> None:
         return
     vc = compare_version(inv.finding.affected_version, deps)
     d = vc.declared
-    b.require("declared_version", d is not None and d.version is not None, L(d.file, d.line) if d else None,
-              vc.detail, R.CONFIGURATION, d.coordinate if d else "")
-    newer = vc.status == "DIFFERENT" and version_tuple(d.version) > version_tuple(parsed[2])
-    b.require("version_differs", newer, L(d.file, d.line) if d else None,
-              f"{vc.detail} The declared version is newer than the affected one." if newer else
-              (f"{vc.detail} The declared version is older, and older versions are usually also affected."
-               if vc.status == "DIFFERENT" else vc.detail), R.CONFIGURATION)
-    if vc.status == "MATCH":
+    b.require("declared_version", vc.status in ("MATCH", "DIFFERENT"), L(d.file, d.line) if d else None,
+              vc.detail.rstrip("."), R.CONFIGURATION, d.coordinate if d else "")
+    b.require("version_differs", vc.newer, L(d.file, d.line) if d else None,
+              "The listed version is newer than the reported one." if vc.newer else vc.detail,
+              R.CONFIGURATION)
+    if vc.status == "MATCH" and d.production:
         b.contradict("version_matches", L(d.file, d.line), vc.detail, R.CONFIGURATION, d.coordinate)
-    if d is not None and d.version is None:
+    if vc.status == "UNKNOWN" and d is not None:
         b.contradict("managed_elsewhere", L(d.file, d.line), vc.detail, R.CONFIGURATION, d.coordinate)
-        b.need(f"The parent POM or BOM that sets the version of {d.artifact}.")
+        b.need(f"The resolved dependency record for {d.artifact}, including its version and production scope. "
+               f"{vc.detail}")
     for g in (inv.index.gaps if inv.index else []):
         if g.kind in ("MISSING_IMPORT", "WILDCARD_IMPORT") and parsed[0] and g.symbol.startswith(parsed[0]):
             b.need(f"{g.symbol} is imported at {g.file}:{g.line} but its source is not in the snapshot.")
@@ -880,7 +878,11 @@ def not_present(inv: Investigation, b: Builder) -> None:
     if deps is None:
         return
     group, artifact, _ = parsed
-    manifests = sorted(p for p, k in inv.artifacts.files.items() if k == "manifest")
+    manifests = sorted(p for p, k in inv.artifacts.files.items()
+                       if k == "manifest" and p.rsplit("/", 1)[-1] != "gradle.lockfile")
+    if not deps and inv.artifacts.errors:
+        b.need("A readable dependency manifest or resolved dependency tree to verify whether the library is present.")
+        return
     b.require("not_declared", not deps, L(manifests[0], 1),
               f"{artifact} is not declared in {', '.join(manifests)}." if not deps else
               f"{artifact} is declared at {deps[0].file}:{deps[0].line}.", R.CONFIGURATION, artifact)

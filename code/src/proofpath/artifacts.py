@@ -11,14 +11,20 @@ import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Optional
+from xml.etree import ElementTree
 
 import yaml
 
 from proofpath.repos import Snapshot
 
-MANIFESTS = {"pom.xml", "build.gradle", "build.gradle.kts", "requirements.txt", "package.json"}
+GRADLE_BUILDS = {"build.gradle", "build.gradle.kts"}
+MANIFESTS = {"pom.xml", "gradle.lockfile", "requirements.txt", "package.json"} | GRADLE_BUILDS
 _CONFIG = re.compile(r"^(application|bootstrap)(?:-([\w.-]+))?\.(ya?ml|properties)$")
 _GRADLE = re.compile(r"""^\s*(\w+)\s*\(?\s*['"]([^:'"\s]+):([^:'"\s]+)(?::([^'"\s]+))?['"]""", re.M)
+_PROPERTY = re.compile(r"\$\{([^{}]+)\}")
+_NUMERIC_VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,15}")
+_LITERAL_VERSION = re.compile(r"[0-9][\w.-]*")
+_PRODUCTION_SCOPES = {"compile", "runtime"}
 
 
 def is_test_path(path: str) -> bool:
@@ -107,10 +113,15 @@ def parse_config(path: str, text: str) -> ConfigFile:
 class Dependency:
     group: str
     artifact: str
-    version: Optional[str]  # None = managed elsewhere (parent / BOM), cannot be compared
-    scope: str  # compile | runtime | provided | test
+    version: Optional[str]  # None = no resolved version in the snapshot
+    scope: str  # compile | runtime | provided | test | unknown
     file: str
     line: int
+    version_expression: Optional[str] = None
+
+    @property
+    def production(self) -> bool:
+        return self.scope in _PRODUCTION_SCOPES
 
     @property
     def coordinate(self) -> str:
@@ -122,6 +133,30 @@ def _line_at(text: str, offset: int) -> int:
 
 
 def parse_pom(path: str, text: str) -> list[Dependency]:
+    root = ElementTree.fromstring(text)
+    ns = root.tag.rpartition("}")[0] + "}" if "}" in root.tag else ""
+    properties = {p.tag.removeprefix(ns): (p.text or "").strip() for p in root.findall(f"{ns}properties/*")}
+    for p in root.findall(f"{ns}profiles/{ns}profile/{ns}properties/*"):
+        key = p.tag.removeprefix(ns)
+        if properties.get(key) != (p.text or "").strip():
+            properties.pop(key, None)
+
+    def resolve(version: str) -> Optional[str]:
+        for _ in range(16):
+            keys = _PROPERTY.findall(version)
+            if not keys:
+                return version
+            if any(not properties.get(key) for key in keys):
+                break
+            version = _PROPERTY.sub(lambda m: properties[m[1]], version)
+            if len(version) > 256:
+                break
+        return None
+
+    # Preserve source offsets while excluding managed dependencies and plugin dependencies.
+    text = re.sub(r"<!--.*?-->|<(dependencyManagement|build|reporting)\b[^>]*>.*?</\1\s*>",
+                  lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.S)
+    profiles = [(p.start(), p.end()) for p in re.finditer(r"<profiles\b[^>]*>.*?</profiles\s*>", text, re.S)]
     out = []
     for block in re.finditer(r"<dependency>(.*?)</dependency>", text, re.S):
         body = block.group(1)
@@ -130,21 +165,56 @@ def parse_pom(path: str, text: str) -> list[Dependency]:
         if not artifact:
             continue
         line = _line_at(text, block.start(1) + body.index("<artifactId>"))
-        out.append(Dependency(tag("groupId") or "", artifact, tag("version"), tag("scope") or "compile", path, line))
+        version = tag("version")
+        expression = version if version and "${" in version else None
+        scope = tag("scope") or "compile"
+        if scope != "test" and any(start < block.start() < end for start, end in profiles):
+            scope = "unknown"
+        out.append(Dependency(tag("groupId") or "", artifact, resolve(expression) if expression else version,
+                              scope, path, line, expression))
     return out
 
 
 def parse_gradle(path: str, text: str) -> list[Dependency]:
     scopes = {"testImplementation": "test", "testRuntimeOnly": "test", "testCompileOnly": "test",
-              "runtimeOnly": "runtime", "compileOnly": "provided", "annotationProcessor": "provided"}
+              "runtimeOnly": "runtime", "compileOnly": "provided", "annotationProcessor": "provided",
+              "implementation": "compile", "api": "compile", "compile": "compile", "runtime": "runtime"}
     out = []
     for m in _GRADLE.finditer(text):
         conf = m.group(1)
         if conf in ("id", "plugins", "version", "group"):
             continue
-        out.append(Dependency(m.group(2), m.group(3), m.group(4), scopes.get(conf, "compile"), path,
+        out.append(Dependency(m.group(2), m.group(3), m.group(4), scopes.get(conf, "unknown"), path,
                               _line_at(text, m.start(2))))
     return out
+
+
+def _gradle_locks(path: str, text: str) -> dict[tuple[str, str], list[tuple[Dependency, set[str]]]]:
+    locks = {}
+    for line, raw in enumerate(text.splitlines(), 1):
+        coord, sep, configurations = raw.strip().partition("=")
+        parts = coord.split(":")
+        if not sep or coord.startswith("#") or len(parts) != 3 or not _LITERAL_VERSION.fullmatch(parts[2]):
+            continue
+        group, artifact, version = parts
+        confs = {c.strip() for c in configurations.split(",")}
+        scope = "runtime" if "runtimeClasspath" in confs else "compile"
+        if confs & {"compileClasspath", "runtimeClasspath"}:
+            locks.setdefault((group, artifact), []).append((Dependency(group, artifact, version, scope, path, line),
+                                                           confs))
+    return locks
+
+
+def _with_gradle_locks(deps: list[Dependency], path: str, text: str) -> list[Dependency]:
+    locks = _gradle_locks(path, text)
+    # Keep the declaration when the lock does not cover every relevant configuration.
+    needed = {"compile": {"compileClasspath", "runtimeClasspath"}, "runtime": {"runtimeClasspath"}}
+    out = []
+    for d in deps:
+        covered = {c for _, confs in locks.get((d.group, d.artifact), []) for c in confs}
+        if d.scope not in needed or not needed[d.scope] <= covered:
+            out.append(d)
+    return out + [d for entries in locks.values() for d, _ in entries]
 
 
 def parse_requirements(path: str, text: str) -> list[Dependency]:
@@ -194,13 +264,20 @@ def scan_artifacts(snapshot: Snapshot) -> Artifacts:
     files = {f: classify(f) for f in snapshot.files()}
     art = Artifacts(files)
     for path, kind in sorted(files.items()):
-        text = snapshot.read(path) or ""
+        name = PurePosixPath(path).name
         try:
             if kind == "config":
-                art.configs.append(parse_config(path, text))
-            elif kind == "manifest":
-                art.dependencies.extend(PARSERS[PurePosixPath(path).name](path, text))
-        except (yaml.YAMLError, json.JSONDecodeError, ValueError) as e:
+                art.configs.append(parse_config(path, snapshot.read(path) or ""))
+            elif name in PARSERS:
+                text = snapshot.read(path) or ""
+                deps = PARSERS[name](path, text)
+                if name in GRADLE_BUILDS and re.search(
+                        r"\blockAllConfigurations\s*\(\s*\)", re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)):
+                    lock = str(PurePosixPath(path).with_name("gradle.lockfile"))
+                    if lock in files:
+                        deps = _with_gradle_locks(deps, lock, snapshot.read(lock) or "")
+                art.dependencies.extend(deps)
+        except (yaml.YAMLError, json.JSONDecodeError, ValueError, ElementTree.ParseError) as e:
             art.errors.append(f"{path}: could not be parsed ({e.__class__.__name__})")
     return art
 
@@ -214,6 +291,7 @@ class VersionCheck:
     reported: Optional[str]
     declared: Optional[Dependency]
     detail: str
+    newer: bool = False
 
 
 def parse_affected(text: Optional[str]) -> Optional[tuple[str, str, str]]:
@@ -222,31 +300,55 @@ def parse_affected(text: Optional[str]) -> Optional[tuple[str, str, str]]:
         return None
     t = text.strip()
     if t.count(":") == 2:
-        g, a, v = t.split(":")
-        return g, a, v
+        g, a, v = (part.strip() for part in t.split(":"))
+        return (g, a, v) if g and a and v else None
     m = re.match(r"^([\w.\-]+)[@\s]+v?([\w.\-+]+)$", t)
     return ("", m.group(1), m.group(2)) if m else None
 
 
-def version_tuple(v: str) -> tuple:
-    return tuple(int(p) if p.isdigit() else p for p in re.split(r"[.\-+]", v))
+def version_tuple(v: str) -> Optional[tuple[int, ...]]:
+    if not _NUMERIC_VERSION.fullmatch(v):
+        return None
+    return tuple(int(p) for p in v.split("."))
+
+
+def matching_dependencies(parsed: tuple[str, str, str], deps: list[Dependency]) -> list[Dependency]:
+    group, artifact, _ = parsed
+    return [d for d in deps if d.artifact == artifact and (not group or d.group == group)]
+
+
+def _compare_declared(d: Dependency, version: str) -> VersionCheck:
+    where = f"{d.file}:{d.line}"
+    if not d.production and d.scope != "test":
+        return VersionCheck("UNKNOWN", version, d, f"{where} lists {d.artifact} without a confirmed production scope.")
+    if d.version is None:
+        source = d.version_expression or "a parent or BOM"
+        return VersionCheck("UNKNOWN", version, d, f"{where} has no resolved version of {d.artifact} from {source}.")
+    origin = f" (via {d.version_expression})" if d.version_expression else ""
+    detail = f"{where} lists {d.artifact} {d.version}{origin}"
+    if d.version == version and _LITERAL_VERSION.fullmatch(version):
+        return VersionCheck("MATCH", version, d, f"{detail} in {d.scope} scope, matching the affected version.")
+    declared_order, affected_order = version_tuple(d.version), version_tuple(version)
+    if declared_order is None or affected_order is None:
+        return VersionCheck("UNKNOWN", version, d, f"{detail}; it cannot be compared with {version} as a release.")
+    width = max(len(declared_order), len(affected_order))
+    padded_declared = declared_order + (0,) * (width - len(declared_order))
+    padded_affected = affected_order + (0,) * (width - len(affected_order))
+    return VersionCheck("DIFFERENT", version, d, f"{detail}. The scanner reported {version}.",
+                        padded_declared > padded_affected)
 
 
 def compare_version(affected: Optional[str], deps: list[Dependency]) -> VersionCheck:
     parsed = parse_affected(affected)
     if parsed is None:
         return VersionCheck("UNKNOWN", affected, None, "The finding has no library version to compare.")
-    group, artifact, version = parsed
-    hits = [d for d in deps if d.artifact == artifact and (not group or not d.group or d.group == group)]
+    _, artifact, version = parsed
+    hits = matching_dependencies(parsed, deps)
     if not hits:
         return VersionCheck("NOT_DECLARED", version, None,
                             f"{artifact} is not declared in any manifest in the snapshot.")
-    d = sorted(hits, key=lambda x: (x.scope == "test", x.file, x.line))[0]
-    where = f"{d.file}:{d.line}"
-    if d.version is None:
-        return VersionCheck("UNKNOWN", version, d, f"{artifact} is declared at {where} without a version "
-                            "(managed by a parent or BOM that is not in the snapshot).")
-    if d.version == version:
-        return VersionCheck("MATCH", version, d, f"{where} declares {artifact} {d.version}, the reported version.")
-    return VersionCheck("DIFFERENT", version, d,
-                        f"{where} declares {artifact} {d.version}; the scanner reported {version}.")
+    hits = [d for d in hits if d.scope != "test"] or hits
+    checks = [_compare_declared(d, version) for d in hits]
+    # An affected production entry or an unresolved candidate takes priority over a newer declaration.
+    return min(checks, key=lambda c: (not (c.status == "MATCH" and c.declared.production),
+                                     c.status != "UNKNOWN", c.newer, c.declared.file, c.declared.line))

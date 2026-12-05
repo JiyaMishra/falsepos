@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from proofpath.history import HistoryMatch
-from proofpath.models import (GuardStatus, PathStatus, PathTrace, RuleFamily, RuleResult, ScoreBreakdown, ScoreFactor,
+from proofpath.models import (Evidence, GuardStatus, PathStatus, PathTrace, RuleFamily, RuleResult, ScoreBreakdown, ScoreFactor,
                               Verification, VerdictLabel)
 from proofpath.schemas import FpConfig, RefConfig
 
@@ -66,6 +66,10 @@ class Signals:
         explained = {ref for ref, rid in EXPLAINED_BY.items()
                      if any(x.rule_id == rid and x.matched and not x.contradictions for x in self.rules)}
         return [c for c in r.contradictions if c.rule_ref not in explained]
+
+    def affected_production_version(self) -> Optional[Evidence]:
+        return next((c for r in self.rules if r.rule_id == "FP-DEP-001"
+                     for c in r.contradictions if c.rule_ref == "version_matches"), None)
 
     def sink_protected(self) -> bool:
         return any(self.clean(r) for r in self.rules if r.family is RuleFamily.SANITIZED_INPUT) or self.not_deployed()

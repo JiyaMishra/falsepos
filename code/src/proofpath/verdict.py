@@ -32,6 +32,8 @@ def valid_proof(s: Signals) -> Optional[str]:
 
 
 def classify(s: Signals, fp: ScoreBreakdown, ref: ScoreBreakdown, th: FpThresholds) -> Decision:
+    if s.affected_production_version():
+        return Decision(VerdictLabel.LIKELY_VALID, False, "affected_production_version")
     if fp.total >= th.guard.high_fp_confidence and ref.total < th.guard.low_reference_score:
         return Decision(VerdictLabel.NEEDS_MANUAL_REVIEW, True, "guard")
     lfp = th.likely_false_positive
@@ -83,6 +85,9 @@ def proof_text(s: Signals, d: Decision) -> str:
             return f"{r.rule_id}: {r.summary}"
         return f"{best.rule_id}: " + "; ".join(f"{e.explanation} ({_where(e.location)})" for e in best.evidence)
     if d.label is VerdictLabel.LIKELY_VALID:
+        if d.basis == "affected_production_version":
+            evidence = s.affected_production_version()
+            return f"{evidence.explanation} ({_where(evidence.location)})"
         if d.basis == "unguarded_route":
             p = s.unguarded()[0]
             chain = " → ".join(f"{st.symbol} ({_where(st.location)})" for st in p.steps)
@@ -128,6 +133,8 @@ def why_sentence(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdow
         return f"The route {p.entry_point} reaches the flagged code with no check" + \
             (f", even though {others} other route(s) are checked." if others and any(
                 q.status is PathStatus.GUARDED for q in s.paths) else ".")
+    if d.basis == "affected_production_version":
+        return s.affected_production_version().explanation
     if d.basis in ("contradicted", "low_confidence"):
         con = s.contradictions(hard_only=True) or s.contradictions()
         return (con[0][2].rstrip(".") + ", and nothing found supports the false-positive idea.") if con else \
@@ -236,6 +243,11 @@ def what_would_flip(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreak
         _, fp2, ref2, d2 = _rescore(s, fp_cfg, ref_cfg, **changes)
         return Flip(fact, d2.label, fp.total, fp2.total, ref.total, ref2.total)
 
+    if d.basis == "affected_production_version":
+        evidence = s.affected_production_version()
+        rules = _without(s.rules, lambda c: c != evidence)
+        return flip(f"Evidence that the affected version at {_where(evidence.location)} is absent from the "
+                    "production build", rules=rules)
     if d.basis == "unguarded_route":
         bad = s.unguarded()
         starts = {(p.steps[0].location.file_path, p.steps[0].location.start_line) for p in bad}

@@ -285,11 +285,12 @@ rules:
         description: The declared version is not the reported affected version (and not in the same major line when the advisory names a major line).
     disqualifying_evidence:
       - id: version_matches
-        description: The declared version equals the affected version.
+        description: A compile or runtime dependency matches the reported affected version.
       - id: managed_elsewhere
-        description: The version is not declared (managed by a parent/BOM we do not have), so it cannot be compared.
+        description: The version or production scope cannot be resolved from the available build files.
     assumptions:
       - The lock file or resolved dependency tree matches the declared version.
+      - The advisory does not also affect the newer version.
     weights: {support: 35, contradiction: 45}
 
   - id: FP-DEP-002
