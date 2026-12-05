@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Local configuration and secrets
+.env
+*.pem
+*.key
+
+# Official data is not part of this repo (see README, "Official data")
+official_data/
+*.zip
+
+# Runtime output
+*.jsonl
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+node_modules/

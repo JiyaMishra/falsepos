@@ -1,0 +1,71 @@
+# team-created synthetic (T35)
+# False-positive confidence configuration (plan task 2.5, PDF core requirements 7-9).
+#
+# FP confidence (0-100) = sum of factor contributions + penalties, clamped to 0..100.
+#   contribution = weight x value, where value (0..1) is how strongly the factor applied.
+# It measures how strong the FALSE-POSITIVE hypothesis is. It is decision support, not approval.
+# Tuned on labels_train.json only.
+
+version: "1.0.0"
+score: fp_confidence
+label: "False-positive confidence"
+explanation: "How strongly the evidence says the scanner was wrong. High means the code looks safe."
+
+factors:
+  - key: path_coverage
+    label: "Routes checked and protected"
+    weight: 35
+    explanation: "Share of the routes into the flagged line that pass a protection (or there are no routes at all)."
+  - key: guard_strength
+    label: "Strength of the protection"
+    weight: 25
+    explanation: "How complete the protection is: a recognised, sufficient control scores high; a partial one scores low."
+  - key: rule_support
+    label: "False-positive rule matched"
+    weight: 25
+    explanation: "A catalogue rule matched with all its required evidence (scaled by that rule's support weight)."
+  - key: scanner_limitation
+    label: "Scanner blind spot applies"
+    weight: 10
+    explanation: "The scanner rule's documented limitation (e.g. 'evaluates per method, not per path') explains the finding."
+  - key: history_support
+    label: "Similar past cases agree"
+    weight: 5
+    explanation: "A past case with the same weakness was decided by the same detail that is present here."
+
+penalties:
+  contradiction:
+    label: "Evidence against the false-positive idea"
+    per_item: -20
+    cap: -45
+    explanation: "Each piece of evidence that contradicts the false-positive hypothesis."
+  unresolved_on_path:
+    label: "Missing code on a route"
+    per_item: -10
+    cap: -30
+    explanation: "Each class, method or import on a route that is not in the snapshot."
+  unverified:
+    label: "Details that could not be checked"
+    explanation: "Scanner context that could not be matched to the snapshot or inventory."
+    items:
+      commit: {label: "Scan commit not confirmed", points: -5}
+      branch: {label: "Scan branch not confirmed", points: -3}
+      deployment_profile: {label: "Deployment profile unknown", points: -5}
+      inventory_record: {label: "No inventory record", points: -5}
+      scanner_location: {label: "Flagged lines not found in the file", points: -15}
+    # A configuration-based rule cannot be trusted without the deployment profile.
+    deployment_profile_when_config_rule: -20
+
+thresholds:
+  # Verdict logic (plan task 6.4). Configurable; never tuned on test labels.
+  likely_false_positive:
+    min_fp_confidence: 70
+    min_reference_score: 60
+  likely_valid:
+    max_fp_confidence: 30
+    requires_unguarded_resolved_path: true   # rule 7: only call it valid with a concrete, fully resolved route
+  # Guard (PDF requirement 8): high FP confidence with a low reference score stays in manual review.
+  guard:
+    high_fp_confidence: 70
+    low_reference_score: 60
+  # Everything else is NEEDS_MANUAL_REVIEW.

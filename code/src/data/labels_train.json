@@ -1,0 +1,321 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "split": "train",
+  "note": "Tune configs on train only. Test is held out for reporting.",
+  "labels": [
+    {
+      "finding_id": "T35-FLT-001",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "UPSTREAM_AUTH",
+      "duplicate_of": null,
+      "rationale": "Only caller is WorkOrderService.get, which runs WorkOrderAccessPolicy.assertCanView (depot match or FLEET_ADMIN) first.",
+      "deciding_files": [
+        "service/WorkOrderService.java",
+        "security/WorkOrderAccessPolicy.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-003",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "The column comes from SortColumns.resolve, a fixed server-side map with a constant default; request text never reaches the SQL.",
+      "deciding_files": [
+        "repo/SortColumns.java",
+        "service/WorkOrderService.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-004",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "VehicleController.lookup passes the vin request parameter straight to the concatenated query; no validation on the path.",
+      "deciding_files": [
+        "web/VehicleController.java",
+        "repo/VehicleRepository.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-006",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEAD_CODE",
+      "duplicate_of": null,
+      "rationale": "LegacyFuelImport is not a Spring bean and nothing in the repository references it; no entry point reaches it.",
+      "deciding_files": [
+        "legacy/LegacyFuelImport.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-007",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "EXTERNALIZED_SECRET",
+      "duplicate_of": null,
+      "rationale": "telematicsApiKey is injected from ${fleet.telematics.api-key} with no default, and application.yml maps it to the TELEMATICS_API_KEY environment variable.",
+      "deciding_files": [
+        "config/TelematicsClientConfig.java",
+        "src/main/resources/application.yml"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-009",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "NON_EXPLOITABLE_CONFIG",
+      "duplicate_of": null,
+      "rationale": "The controller is @Profile(\"dev\"); the deployed profile is prod (application.yml default, inventory deployment_profile=prod), so the bean is never registered there.",
+      "deciding_files": [
+        "web/DiagnosticsController.java",
+        "src/main/resources/application.yml"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-010",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "TEST_ONLY",
+      "duplicate_of": null,
+      "rationale": "File is under src/test and is only used to seed the in-memory test database; it is not packaged.",
+      "deciding_files": [
+        "src/test/java/com/t35/synthetic/fleet/WorkOrderFixtures.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-012",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEPENDENCY_MISMATCH",
+      "duplicate_of": null,
+      "rationale": "pom.xml declares yaml-lite 2.4.1, outside the affected range (<2.3.0) the scanner reported.",
+      "deciding_files": [
+        "pom.xml"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-015",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "The only path calls org.partner.iam.EntitlementGate.require first, but that class is not in the snapshot; its behaviour decides the case. Scan branch also differs from the snapshot.",
+      "deciding_files": [
+        "service/DepotTransferService.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-016",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-FLT-004",
+      "rationale": "Duplicate of T35-FLT-004 (same CWE, file and lines) reported by a second scan type.",
+      "deciding_files": [
+        "web/VehicleController.java",
+        "repo/VehicleRepository.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-017",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-FLT-001",
+      "rationale": "Duplicate of T35-FLT-001 from a re-scan.",
+      "deciding_files": [
+        "service/WorkOrderService.java",
+        "security/WorkOrderAccessPolicy.java"
+      ]
+    },
+    {
+      "finding_id": "T35-FLT-018",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "NON_EXPLOITABLE_CONFIG",
+      "duplicate_of": null,
+      "rationale": "application.yml sets server.error.include-message=never for the deployed prod profile; only application-dev.yml turns messages on.",
+      "deciding_files": [
+        "src/main/resources/application.yml",
+        "src/main/resources/application-dev.yml"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-001",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "startsWith(\"/\") accepts protocol-relative targets such as //evil.example.invalid, so the redirect can leave the site.",
+      "deciding_files": [
+        "web/CheckoutController.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-004",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Every string field passes through HtmlText.escape; the only unescaped value is the int stars.",
+      "deciding_files": [
+        "view/ReviewSnippetRenderer.java",
+        "view/HtmlText.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-006",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "The SQL is a constant with ? placeholders; orderRef and ownerId are bound parameters.",
+      "deciding_files": [
+        "orders/TicketLookupRepository.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-010",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "SLF4J renders the record with toString(), which PaymentRecord overrides to mask the card (last 4) and redact the email.",
+      "deciding_files": [
+        "payments/PaymentRecord.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-011",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "The full card number from RefundRequest (a plain record with no toString override) is logged on the reachable /api/payments/refunds path.",
+      "deciding_files": [
+        "payments/RefundService.java",
+        "payments/RefundRequest.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-013",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "TicketingSecurityConfig permits /api/preview/** only when tickets.preview.public is true, and that property has no value in any supplied config file.",
+      "deciding_files": [
+        "security/TicketingSecurityConfig.java",
+        "src/main/resources/application.properties"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-015",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "TEST_ONLY",
+      "duplicate_of": null,
+      "rationale": "Test stub under src/test for a local WireMock gateway; not packaged.",
+      "deciding_files": [
+        "src/test/java/com/t35/synthetic/tickets/FakeGatewayStub.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-017",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "The declared version equals the affected version, and FilterExpressionParser compiles the public filter request parameter with JsonPathLite.",
+      "deciding_files": [
+        "build.gradle",
+        "search/FilterExpressionParser.java",
+        "search/EventSearchController.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-018",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-TIX-001",
+      "rationale": "Duplicate of T35-TIX-001 reported by a dynamic scan.",
+      "deciding_files": [
+        "web/CheckoutController.java"
+      ]
+    },
+    {
+      "finding_id": "T35-TIX-020",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DUPLICATE",
+      "duplicate_of": "T35-TIX-006",
+      "rationale": "Duplicate of T35-TIX-006 from a re-scan.",
+      "deciding_files": [
+        "orders/TicketLookupRepository.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-001",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "UPSTREAM_AUTH",
+      "duplicate_of": null,
+      "rationale": "InstrumentFilterConfig registers InstrumentTokenFilter on /api/instruments/*; it verifies an HMAC token with MessageDigest.isEqual and rejects with 401 before the controller runs.",
+      "deciding_files": [
+        "instruments/InstrumentFilterConfig.java",
+        "instruments/InstrumentTokenFilter.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-003",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "SANITIZED_INPUT",
+      "duplicate_of": null,
+      "rationale": "Type is decided from magic bytes (PNG/TIFF only), the name is a server-generated UUID, size is capped, and the storage dir is not served statically.",
+      "deciding_files": [
+        "uploads/SampleUploadService.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-004",
+      "label": "LIKELY_VALID",
+      "planted_pattern": "VALID_DEFECT",
+      "duplicate_of": null,
+      "rationale": "Single-pass replace of \"../\" is bypassable (\"....//\" becomes \"../\") and there is no canonicalise-and-contain check.",
+      "deciding_files": [
+        "reports/ReportFileService.java",
+        "reports/ReportExportController.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-007",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEAD_CODE",
+      "duplicate_of": null,
+      "rationale": "ArchivedQueryHelper is not a bean and is referenced nowhere else in the repository.",
+      "deciding_files": [
+        "legacy/ArchivedQueryHelper.java"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-009",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "Only the dev profile enables the console; whether dev is ever deployed cannot be checked because the inventory has no deployment profile for this app.",
+      "deciding_files": [
+        "src/main/resources/application-dev.properties",
+        "src/main/resources/application.properties"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-010",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "DEPENDENCY_MISMATCH",
+      "duplicate_of": null,
+      "rationale": "pom.xml declares csv-stream 5.1.0; the advisory covers 4.x only.",
+      "deciding_files": [
+        "pom.xml"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-011",
+      "label": "LIKELY_FALSE_POSITIVE",
+      "planted_pattern": "TEST_ONLY",
+      "duplicate_of": null,
+      "rationale": "Declared with <scope>test</scope>; it is not on the runtime classpath.",
+      "deciding_files": [
+        "pom.xml"
+      ]
+    },
+    {
+      "finding_id": "T35-LAB-012",
+      "label": "NEEDS_MANUAL_REVIEW",
+      "planted_pattern": "INSUFFICIENT_EVIDENCE",
+      "duplicate_of": null,
+      "rationale": "The referenced file is not in the repository snapshot, so the scanner location cannot be verified.",
+      "deciding_files": []
+    }
+  ]
+}

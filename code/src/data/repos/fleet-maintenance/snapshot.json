@@ -1,0 +1,11 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "repository_name": "fleet-maintenance",
+  "application_id": "APP-T35-FLEET",
+  "commit": "a41c9e0f7b2d58c3e19f6a0b4d7e2c81f5a9b360",
+  "branch": "main",
+  "captured_at": "2026-11-20T09:00:00Z",
+  "language": "java",
+  "build_tool": "maven",
+  "description": "Depot work orders, vehicle lookup and manuals for a fictional delivery fleet."
+}

@@ -1,0 +1,52 @@
+"""FastAPI entry point. Run with: python -m proofpath.main (binds 0.0.0.0:8080 by default)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from proofpath import __version__
+from proofpath.api import router
+from proofpath.config import load_settings
+
+app = FastAPI(
+    title="ProofPath",
+    version=__version__,
+    description=(
+        "Decision support for triaging scanner findings. "
+        "It recommends; only a human reviewer sets the final decision."
+    ),
+)
+
+
+app.include_router(router)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Liveness check used by Docker HEALTHCHECK and the submission self-check."""
+    return {"status": "ok", "version": __version__}
+
+
+WEB = Path(__file__).parent / "web"
+app.mount("/static", StaticFiles(directory=WEB), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def root() -> FileResponse:
+    """The web UI (plain HTML/CSS/JS, served by this app)."""
+    return FileResponse(WEB / "index.html")
+
+
+def run() -> None:
+    import uvicorn
+
+    settings = load_settings()
+    uvicorn.run(app, host=settings.host, port=settings.port)
+
+
+if __name__ == "__main__":
+    run()

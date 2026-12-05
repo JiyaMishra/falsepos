@@ -1,0 +1,7 @@
+# team-created synthetic (T35)
+server:
+  error:
+    include-message: always
+logging:
+  level:
+    com.t35.synthetic.fleet: DEBUG

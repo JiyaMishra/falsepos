@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProofPath: evidence-based triage for scanner findings</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/dashboard" aria-label="ProofPath home"><span class="logo" aria-hidden="true">◆</span> ProofPath
+    <small>Is this scanner finding real? Here is the evidence.</small></a>
+  <nav aria-label="Main">
+    <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+    <a href="#/workbench" data-nav="workbench" id="nav-workbench">Findings</a>
+    <a href="#/apps" data-nav="apps" id="nav-apps">Applications</a>
+    <a href="#/repos" data-nav="repos">Code snapshots</a>
+    <a href="#/audit" data-nav="audit">Audit trail</a>
+  </nav>
+  <div class="actions">
+    <button class="primary" id="btn-demo" title="Load the synthetic demo findings (and the official cases, if installed) and analyse them">Load demo data</button>
+    <button id="btn-upload" title="Upload a JSON or CSV export from your scanner">Upload findings</button>
+    <button class="ghost" id="btn-tour" title="A 5-step walk-through">Take the tour</button>
+    <button class="ghost icon" id="btn-keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">⌨</button>
+  </div>
+</header>
+<div id="banner" role="alert" hidden></div>
+<main id="view" tabindex="-1"></main>
+<footer class="foot">Decision support only: ProofPath recommends, a person decides. Nothing is closed automatically.
+  Deterministic rules, no AI model, nothing leaves this machine.</footer>
+<input type="file" id="file" accept=".json,.csv" hidden>
+<div id="pop" role="dialog" hidden></div>
+<div id="modal" hidden></div>
+<div id="tour" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

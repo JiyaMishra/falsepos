@@ -1,0 +1,628 @@
+/* ProofPath web UI: plain JavaScript, no framework. Every number shown comes from the API. */
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+/* ---------------------------------------------------------------- glossary (plain words for jargon) */
+const GLOSSARY = {
+  "false positive": "The scanner raised an alarm, but the code is actually safe.",
+  "CWE": "Common Weakness Enumeration: a standard number for a kind of security weakness, e.g. CWE-862 = missing authorization check.",
+  "route": "A way into the flagged code from outside: a web endpoint, a filter, a scheduled job or a main method, followed call by call.",
+  "entry point": "Where outside input first reaches the application: a web endpoint, filter, scheduled job, message listener or main method.",
+  "guard": "A check on the route that stops misuse before the flagged line runs, e.g. an access check, an allowlist or an encoder.",
+  "FP confidence": "False-positive confidence, 0-100: how strongly the evidence says the scanner was wrong. High = the code looks safe.",
+  "evidence quality": "0-100: how complete and checkable the cited evidence is. High = a reviewer can verify every claim quickly.",
+  "snapshot": "A read-only copy of the repository at the commit that was scanned. ProofPath never changes it.",
+  "inventory": "The application register: who uses the app, where it runs, how users sign in, which data it holds.",
+  "profile": "Which configuration set is deployed (e.g. prod or dev). Some settings only apply in some profiles.",
+  "seal": "A fingerprint (SHA-256) of every input, rule and setting behind this result. Same inputs, same seal.",
+  "audit chain": "Every action is recorded with the fingerprint of the one before it, so any later change shows up.",
+  "SAST": "Static analysis: a scanner that reads source code without running it.",
+  "SCA": "Software composition analysis: a scanner that checks library versions against known advisories.",
+  "risk": "Severity × uncertainty. Severe findings the evidence cannot settle come first.",
+  "rule": "A documented pattern (from the rule catalogue) that can show a finding is a false positive, with the evidence it needs and the facts that would rule it out.",
+};
+function term(text, key = text) {
+  const tip = GLOSSARY[key] || GLOSSARY[key.toLowerCase()] || "";
+  return tip ? `<span class="term" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(text + ': ' + tip)}">${esc(text)}</span>` : esc(text);
+}
+
+/* ---------------------------------------------------------------- verdict colours (green / amber / red) */
+const VERDICT = {
+  LIKELY_FALSE_POSITIVE: {text: "Likely false positive", icon: "✓", hint: "Evidence says the code is safe as it stands."},
+  NEEDS_MANUAL_REVIEW: {text: "Needs review", icon: "!", hint: "Evidence is missing or points both ways: a person must look."},
+  LIKELY_VALID: {text: "Likely valid", icon: "✕", hint: "Evidence shows a real route to the problem."},
+};
+function badge(v) {
+  const x = VERDICT[v];
+  return x ? `<span class="badge v-${v}" title="${esc(x.hint)}"><span aria-hidden="true">${x.icon}</span>${x.text}</span>`
+           : `<span class="badge v-none">Not analysed</span>`;
+}
+const sev = s => `<span class="pill sev-${esc(s)}">${esc((s || "").toLowerCase())}</span>`;
+
+/* ---------------------------------------------------------------- API helper, errors, toasts */
+async function api(path, opts = {}) {
+  const init = {...opts, headers: {"Content-Type": "application/json", ...(opts.headers || {})}};
+  if (opts.body && typeof opts.body !== "string") init.body = JSON.stringify(opts.body);
+  let res;
+  try { res = await fetch(path, init); } catch (e) { throw new Error("Cannot reach the ProofPath server. Is it still running?"); }
+  const type = res.headers.get("content-type") || "";
+  const data = type.includes("json") ? await res.json() : await res.text();
+  if (!res.ok) throw new Error((data && data.detail) ? (Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail) : `Request failed (${res.status})`);
+  return data;
+}
+function toast(msg) {
+  const d = document.createElement("div"); d.textContent = msg; $("#toast").append(d);
+  setTimeout(() => d.remove(), 3500);
+}
+function showError(msg, retry) {
+  const b = $("#banner");
+  b.innerHTML = `<strong>Something went wrong.</strong> <span>${esc(msg)}</span>` +
+    (retry ? ` <button id="retry">Try again</button>` : "") + ` <button class="ghost" id="dismiss" aria-label="Dismiss">✕</button>`;
+  b.hidden = false;
+  if (retry) $("#retry").onclick = () => { b.hidden = true; retry(); };
+  $("#dismiss").onclick = () => { b.hidden = true; };
+}
+const loading = (msg = "Loading…") => `<div class="card empty"><span class="spin"></span> ${esc(msg)}</div>`;
+function emptyState(title, text) {
+  return `<div class="card empty"><div class="big">${esc(title)}</div><p class="sub">${text}</p>
+    <div class="row-flex" style="justify-content:center"><button class="primary" data-act="demo">Load demo data</button>
+    <button data-act="upload">Upload findings</button></div></div>`;
+}
+
+/* ---------------------------------------------------------------- popover and modal */
+function popover(anchor, html) {
+  const p = $("#pop"); p.innerHTML = html + `<div style="text-align:right;margin-top:8px"><button class="ghost" id="pop-close">Close</button></div>`;
+  p.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  p.style.top = `${window.scrollY + r.bottom + 6}px`;
+  p.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - p.offsetWidth - 8))}px`;
+  $("#pop-close").onclick = closePop; $("#pop-close").focus();
+}
+function closePop() { $("#pop").hidden = true; }
+function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; return m; }
+function closeModal() { $("#modal").hidden = true; }
+document.addEventListener("click", e => {
+  if (!$("#pop").hidden && !$("#pop").contains(e.target) && !e.target.closest("[data-explain]")) closePop();
+  const act = e.target.closest("[data-act]");
+  if (act && act.dataset.act === "demo") loadDemo();
+  if (act && act.dataset.act === "upload") $("#file").click();
+});
+
+/* ---------------------------------------------------------------- analysis with progress (F4) */
+async function runAnalysis(ids) {
+  const box = modal(`<h2>Analysing findings</h2><p class="sub" id="pg-text">Tracing every route into each flagged line…</p>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="width:0"></i></div>
+    <p class="small muted" id="pg-cur"></p>`);
+  try {
+    let job = await api("/api/analyse", {method: "POST", body: {finding_ids: ids || null}});
+    while (job.status === "running") {
+      $(".progress i", box).style.width = job.percent + "%";
+      $(".progress", box).setAttribute("aria-valuenow", job.percent);
+      $("#pg-text").textContent = `${job.done} of ${job.total} findings analysed`;
+      $("#pg-cur").textContent = job.current ? `Now: ${job.current}` : "";
+      await new Promise(r => setTimeout(r, 150));
+      job = await api(`/api/analyse/${job.job_id}`);
+    }
+    closeModal();
+    if (job.status === "failed") throw new Error(job.error);
+    toast(`Analysed ${job.total} finding(s).`);
+  } catch (e) { closeModal(); showError(e.message, () => runAnalysis(ids)); throw e; }
+}
+async function loadDemo() {
+  try {
+    const r = await api("/api/demo", {method: "POST"});
+    toast(`Loaded ${r.loaded} findings.`);
+    await runAnalysis();
+    location.hash = "#/dashboard"; route();
+  } catch (e) { showError(e.message, loadDemo); }
+}
+
+/* ---------------------------------------------------------------- router */
+const VIEWS = {};
+async function route() {
+  closePop();
+  const [path, query] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("?");
+  const [name, arg] = path.split("/");
+  route.params = new URLSearchParams(query || "");
+  const view = VIEWS[name] ? name : "dashboard";
+  $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === (view === "finding" ? "workbench" : view)));
+  const main = $("#view");
+  main.innerHTML = loading();
+  try { await VIEWS[view](main, decodeURIComponent(arg || "")); }
+  catch (e) { main.innerHTML = `<div class="card empty"><div class="big">This page could not load</div><p class="sub">${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = route; }
+}
+window.addEventListener("hashchange", route);
+
+/* ---------------------------------------------------------------- 8.1 dashboard (F6) */
+VIEWS.dashboard = async main => {
+  const d = await api("/api/dashboard");
+  if (!d.total) { main.innerHTML = emptyState("No findings loaded yet", "Load the demo (team-made synthetic examples, plus the official cases if you have their data zip) or upload a scanner export (JSON or CSV)."); return; }
+  if (!d.analysed) { main.innerHTML = `<div class="card empty"><div class="big">${d.total} findings loaded, none analysed yet</div><button class="primary" id="an">Analyse all</button></div>`; $("#an").onclick = async () => { await runAnalysis(); route(); }; return; }
+  const v = d.by_verdict, t = d.time_saved_estimate;
+  const bars = obj => { const max = Math.max(...Object.values(obj), 1); return Object.entries(obj).map(([k, n]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${Math.round(220 * n / max)}px"></i><b>${n}</b></div>`).join(""); };
+  main.innerHTML = `<h1>Summary</h1><p class="sub">${d.analysed} of ${d.total} findings analysed. Every recommendation waits for a person; ${d.awaiting_review} still need a decision.</p>
+  <div class="grid g3" id="tour-verdicts">${Object.keys(VERDICT).map(k => `<a class="card click vcard v-${k}" href="#/workbench?verdict=${k}" style="text-decoration:none;color:inherit">
+      <div>${badge(k)}</div><div class="big">${v[k] || 0}</div><div class="small muted">${VERDICT[k].hint}</div></a>`).join("")}
+    <div class="card"><div class="muted small">Analyst time saved <span class="pill">estimate</span></div><div class="big">${t.hours_saved} h</div>
+      <details class="small"><summary>How this is estimated</summary><ul>${t.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>
+      ${t.minutes_manual} min by hand vs ${t.minutes_with_proofpath} min with ProofPath.</details></div></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>Needs a person first <span class="muted small">(ordered by ${term("risk")})</span></h2>
+      <table class="t"><thead><tr><th>Finding</th><th>Severity</th><th>Recommendation</th><th>Risk</th></tr></thead><tbody>
+      ${d.queue.map(r => `<tr class="row" data-id="${esc(r.finding_id)}"><td><b>${esc(r.finding_id)}</b><br><span class="small muted">${esc(r.title || "")}</span></td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}</td><td>${r.risk}</td></tr>`).join("")}
+      </tbody></table></div>
+    <div class="card"><h2>By severity</h2>${bars(d.by_severity)}<h2 style="margin-top:14px">By scan type</h2>${bars(d.by_scan_type)}
+      <p class="small muted">${d.guard_triggered} finding(s) looked safe but had thin evidence, so the guard sent them to a person.
+      ${d.duplicates} duplicate(s) were detected.</p></div></div>
+  ${d.load_errors.length ? `<div class="card" style="margin-top:14px"><h2>Rows that could not be loaded (${d.load_errors.length})</h2><ul class="small">${d.load_errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>` : ""}
+  <p class="disclaimer">Scores are decision support, not approval.</p>`;
+  $$("tr.row", main).forEach(tr => tr.onclick = () => { location.hash = `#/finding/${tr.dataset.id}`; });
+};
+
+/* ---------------------------------------------------------------- start */
+$("#btn-demo").onclick = loadDemo;
+$("#btn-upload").onclick = () => $("#file").click();
+window.addEventListener("DOMContentLoaded", route);  // after every view below is registered
+
+/* ---------------------------------------------------------------- 8.2 upload (F1) */
+async function uploadFile(file) {
+  if (!file) return;
+  if (!/\.(json|csv)$/i.test(file.name)) { showError(`"${file.name}" is not a .json or .csv file. Export your findings from the scanner as JSON or CSV.`); return; }
+  try {
+    const r = await api("/api/upload", {method: "POST", body: {filename: file.name, content: await file.text()}});
+    modal(`<h2>Upload: ${esc(file.name)}</h2>
+      <p><b>${r.loaded}</b> finding(s) loaded. ${r.total_findings} in total now.</p>
+      ${r.duplicates.length ? `<p class="small">${r.duplicates.length} look like duplicates of findings already loaded (same weakness, file and lines): ${esc(r.duplicates.join(", "))}.</p>` : ""}
+      ${r.errors.length ? `<h3>${r.errors.length} row(s) skipped</h3><ul class="small">${r.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : `<p class="small muted">Every row was readable.</p>`}
+      <div class="row-flex"><button class="primary" id="up-an" ${r.loaded ? "" : "disabled"}>Analyse now</button><button id="up-close">Close</button></div>`);
+    $("#up-close").onclick = () => { closeModal(); route(); };
+    $("#up-an").onclick = async () => { closeModal(); await runAnalysis(); location.hash = "#/workbench"; route(); };
+  } catch (e) { showError(e.message); }
+}
+$("#file").onchange = e => { uploadFile(e.target.files[0]); e.target.value = ""; };
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); uploadFile(e.dataTransfer.files[0]); });
+
+/* ---------------------------------------------------------------- 8.2 application context (F2) */
+const FIELD_LABELS = {application_type: "What it is", internet_exposure: "Who can reach it", hosting_zone: "Where it runs",
+  technology_stack: "Built with", authentication_pattern: "How users sign in", data_classification: "Data it holds",
+  deployment_profile: ["Deployed configuration", "profile"], repository_mapping: "Repositories", trust_boundaries: "Trust boundaries",
+  upstream_dependencies: "Calls into this app", downstream_dependencies: "This app calls", notes: "Notes"};
+function contextTable(ctx, missing) {
+  return `<table class="t">${Object.entries(FIELD_LABELS).map(([k, lab]) => {
+    const [text, key] = Array.isArray(lab) ? lab : [lab, null];
+    let v = ctx ? ctx[k] : null;
+    if (k === "repository_mapping" && v) v = v.map(m => `${m.repository_name} @ ${m.expected_branch || "?"} ${(m.expected_commit || "").slice(0, 8)}`);
+    const shown = Array.isArray(v) ? (v.length ? `<ul style="margin:0;padding-left:18px">${v.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "") : esc(v || "");
+    const none = missing.includes(k) ? `<span class="badge v-NEEDS_MANUAL_REVIEW">missing: lowers confidence</span>` : `<span class="muted">none</span>`;
+    return `<tr><th style="width:34%">${key ? term(text, key) : esc(text)}</th><td>${shown || none}</td></tr>`;
+  }).join("")}</table>`;
+}
+function findingsTable(rows) {
+  if (!rows.length) return `<p class="muted">No findings for this application are loaded.</p>`;
+  return `<table class="t"><thead><tr><th>Finding</th><th>Severity</th><th>Where</th><th>Recommendation</th></tr></thead><tbody>${rows.map(r =>
+    `<tr class="row" data-id="${esc(r.finding_id)}"><td><b>${esc(r.finding_id)}</b><br><span class="small muted">${esc(r.title || "")}</span></td><td>${sev(r.severity)}</td><td class="small"><code>${esc(r.location || "")}</code></td><td>${badge(r.verdict)}</td></tr>`).join("")}</tbody></table>`;
+}
+const openRows = el => $$("tr.row", el).forEach(tr => { tr.onclick = e => { if (!e.target.closest("button")) location.hash = `#/finding/${tr.dataset.id}`; }; });
+VIEWS.apps = async (main, appId) => {
+  const apps = await api("/api/apps");
+  main.innerHTML = `<h1>Application context</h1><p class="sub">Type an application ID to see what the ${term("inventory")} says about it. Missing facts lower confidence in every verdict for that application.</p>
+    <form class="row-flex card" id="app-form" style="margin-bottom:14px"><label for="app-id"><b>Application ID</b></label>
+    <input id="app-id" list="app-ids" placeholder="e.g. APP-T35-TIX" value="${esc(appId)}" style="padding:7px;border:1px solid var(--line);border-radius:8px;min-width:240px">
+    <datalist id="app-ids">${apps.map(a => `<option value="${esc(a.app_id)}">${esc(a.application_type || "")} (${a.findings} findings)</option>`).join("")}</datalist>
+    <button class="primary">Show context</button></form><div id="app-out"></div>`;
+  $("#app-form").onsubmit = e => { e.preventDefault(); location.hash = `#/apps/${encodeURIComponent($("#app-id").value.trim())}`; };
+  const out = $("#app-out");
+  if (!appId) {
+    out.innerHTML = `<div class="grid g3">${apps.map(a => `<a class="card click" href="#/apps/${esc(a.app_id)}" style="text-decoration:none;color:inherit"><b>${esc(a.app_id)}</b><div class="small muted">${esc(a.application_type || "type unknown")}</div><div class="small">${a.findings} finding(s)${a.missing.length ? ` · ${a.missing.length} fact(s) missing` : ""}</div></a>`).join("")}</div>`;
+    return;
+  }
+  out.innerHTML = loading();
+  const c = await api(`/api/context/${encodeURIComponent(appId)}`);
+  if (!c.found) {
+    out.innerHTML = `<div class="card empty"><div class="big">No inventory record for ${esc(appId)}</div><p class="sub">Findings for this application are analysed without context, and their confidence is lowered.</p>${findingsTable(c.findings)}</div>`;
+    openRows(out); return;
+  }
+  out.innerHTML = `<div class="grid g2"><div class="card"><h2>${esc(appId)}</h2>${contextTable(c.context, c.missing)}</div>
+    <div class="card"><h2>Its findings (${c.findings.length})</h2>${findingsTable(c.findings)}</div></div>`;
+  openRows(out);
+};
+
+/* ---------------------------------------------------------------- 8.2 repository selection (F3) */
+VIEWS.repos = async main => {
+  const [repos, rows] = await Promise.all([api("/api/repos"), api("/api/findings")]);
+  main.innerHTML = `<h1>Code snapshots</h1><p class="sub">Each ${term("snapshot")} is a local, read-only copy of a repository at the scanned commit. Nothing is downloaded; nothing is changed. Pick the ones to analyse.</p>
+    <div class="card"><table class="t"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Snapshot</th><th>Source</th><th>Files</th><th>Commit / branch</th><th>Findings loaded</th></tr></thead><tbody>
+    ${repos.map(r => `<tr><td><input type="checkbox" class="pick" value="${esc(r.snapshot_id)}" ${r.findings ? "" : "disabled"} aria-label="Select ${esc(r.snapshot_id)}"></td><td><b>${esc(r.snapshot_id)}</b></td><td><span class="pill">${esc(r.kind)}</span></td><td>${r.files} (${r.java_files} Java)</td><td class="small"><code>${esc((r.commit || "").slice(0, 10) || "-")}</code> ${esc(r.branch || "")}</td><td>${r.findings}</td></tr>`).join("")}
+    </tbody></table><div class="row-flex" style="margin-top:10px"><button class="primary" id="an-sel" disabled>Analyse selected</button><span class="small muted" id="sel-n">Nothing selected.</span></div></div>`;
+  const picks = () => $$(".pick:checked").map(x => x.value);
+  const update = () => { const n = picks().length; $("#an-sel").disabled = !n; $("#sel-n").textContent = n ? `${n} snapshot(s) selected` : "Nothing selected."; };
+  $$(".pick").forEach(x => { x.onchange = update; });
+  $("#all").onchange = e => { $$(".pick:not(:disabled)").forEach(x => { x.checked = e.target.checked; }); update(); };
+  $("#an-sel").onclick = async () => {
+    const ids = rows.filter(r => picks().includes(r.snapshot_id)).map(r => r.finding_id);
+    try { await runAnalysis(ids); location.hash = "#/workbench"; } catch (e) { /* the banner already explains */ }
+  };
+};
+
+/* ---------------------------------------------------------------- 8.3 workbench (F5, F25) */
+const FILTERS = ["verdict", "severity", "cwe", "app", "scan_type", "review", "q", "sort"];
+let wbSel = 0;
+VIEWS.workbench = async main => {
+  const p = route.params, all = await api("/api/findings");
+  if (!all.length) { main.innerHTML = emptyState("No findings loaded yet", "Load the demo or upload a scanner export to start."); return; }
+  const qs = new URLSearchParams(); FILTERS.forEach(k => { if (p.get(k)) qs.set(k, p.get(k)); });
+  const rows = await api(`/api/findings?${qs}`);
+  const opts = (key, label, values, names = {}) => `<label class="small">${label}<br><select data-f="${key}"><option value="">All</option>${
+    [...new Set(values)].filter(Boolean).sort().map(v => `<option value="${esc(v)}" ${p.get(key) === String(v) ? "selected" : ""}>${esc(names[v] || v)}</option>`).join("")}</select></label>`;
+  main.innerHTML = `<h1>Findings</h1><p class="sub">${rows.length} of ${all.length} shown. Sorted by ${term("risk")} unless you choose otherwise. Keys: <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>Enter</kbd> open, <kbd>/</kbd> search.</p>
+  <div class="card row-flex" id="tour-filters" style="margin-bottom:12px;align-items:flex-end">
+    <label class="small">Search<br><input data-f="q" id="wb-q" value="${esc(p.get("q") || "")}" placeholder="ID, title, file…" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>
+    ${opts("verdict", "Recommendation", Object.keys(VERDICT), Object.fromEntries(Object.entries(VERDICT).map(([k, v]) => [k, v.text])))}
+    ${opts("severity", "Severity", all.map(r => r.severity))}
+    ${opts("cwe", "Weakness (CWE)", all.map(r => r.cwe))}
+    ${opts("app", "Application", all.map(r => r.application_id))}
+    ${opts("scan_type", "Scan type", all.map(r => r.scan_type))}
+    ${opts("review", "Review", ["awaiting review", "needs further review", "reviewed"])}
+    <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk (severity × uncertainty)"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <button class="ghost" id="wb-clear">Clear filters</button></div>
+  ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>${term("CWE")}</th><th>Severity</th><th>Recommendation</th>
+    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Review</th></tr></thead><tbody>
+    ${rows.map(r => `<tr class="row" data-id="${esc(r.finding_id)}" tabindex="-1"><td><b>${esc(r.finding_id)}</b>${r.duplicate_of ? ` <span class="pill" title="Same weakness, file and lines as ${esc(r.duplicate_of)}">duplicate</span>` : ""}<br>
+      <span class="small">${esc(r.title || "")}</span><br><span class="small muted">${esc(r.why || "")}</span></td>
+      <td>${esc(r.cwe || "")}</td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
+      <td>${r.fp_confidence == null ? "–" : `<button class="ghost num" data-explain="fp_confidence" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.fp_confidence}</button>`}</td>
+      <td>${r.reference == null ? "–" : `<button class="ghost num" data-explain="reference" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.reference}</button>`}</td><td>${r.risk}</td>
+      <td class="small">${esc(r.review.status)}${r.review.final_label ? `<br>${badge(r.review.final_label)}` : ""}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="card empty"><div class="big">No findings match these filters</div><button id="wb-clear2">Clear filters</button></div>`}`;
+  const go = () => { const q = new URLSearchParams(); $$("[data-f]", main).forEach(el => { if (el.value) q.set(el.dataset.f, el.value); }); location.hash = `#/workbench?${q}`; };
+  $$("select[data-f]", main).forEach(el => { el.onchange = go; });
+  $("#wb-q").onkeydown = e => { if (e.key === "Enter") go(); };
+  [$("#wb-clear"), $("#wb-clear2")].forEach(b => { if (b) b.onclick = () => { location.hash = "#/workbench"; }; });
+  openRows(main);
+  wbSel = Math.min(wbSel, rows.length - 1);
+  highlight();
+};
+function highlight() {
+  const trs = $$("#wb tr.row"); trs.forEach((tr, i) => tr.classList.toggle("sel", i === wbSel));
+  if (trs[wbSel]) trs[wbSel].scrollIntoView({block: "nearest"});
+}
+function workbenchKeys(e) {
+  const trs = $$("#wb tr.row"); if (!trs.length) return false;
+  if (e.key === "j" || e.key === "ArrowDown") { wbSel = Math.min(wbSel + 1, trs.length - 1); highlight(); return true; }
+  if (e.key === "k" || e.key === "ArrowUp") { wbSel = Math.max(wbSel - 1, 0); highlight(); return true; }
+  if (e.key === "Enter") { location.hash = `#/finding/${trs[wbSel].dataset.id}`; return true; }
+  if (e.key === "/") { $("#wb-q").focus(); return true; }
+  return false;
+}
+
+/* ---------------------------------------------------------------- keyboard (all views) */
+const KEYS = [];  // [view, key, description]; filled in by each view below
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) {
+    if (e.key === "Escape") e.target.blur();
+    return;
+  }
+  if (e.key === "Escape") { closePop(); closeModal(); return; }
+  if (e.key === "?") { showKeys(); return; }
+  const view = (location.hash.replace(/^#\/?/, "") || "dashboard").split(/[/?]/)[0];
+  if (view === "workbench" && workbenchKeys(e)) { e.preventDefault(); return; }
+  if (view === "finding" && typeof findingKeys === "function" && findingKeys(e)) e.preventDefault();
+});
+function showKeys() {
+  modal(`<h2>Keyboard shortcuts</h2><table class="t">
+    <tr><td><kbd>?</kbd></td><td>This list</td></tr><tr><td><kbd>Esc</kbd></td><td>Close a popup</td></tr>
+    <tr><th colspan=2>Findings list</th></tr><tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>Next / previous finding</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Open the selected finding</td></tr><tr><td><kbd>/</kbd></td><td>Search</td></tr>
+    <tr><th colspan=2>One finding</th></tr>${KEYS.map(([k, d]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join("")}
+    </table><p><button id="k-close">Close</button></p>`);
+  $("#k-close").onclick = closeModal; $("#k-close").focus();
+}
+$("#btn-keys").onclick = showKeys;
+
+/* ---------------------------------------------------------------- 8.4 finding detail (F7) */
+const SECTIONS = [];  // [order, (d) => html, (d, el) => wire-up]; later tasks add path view, receipts, panels, review
+let current = null;   // detail of the finding on screen
+function codeBlock(lines, path) {
+  if (!lines || !lines.length) return `<p class="muted small">No code to show.</p>`;
+  return `<div class="code" aria-label="Code from ${esc(path || "")}">${lines.map(l => `<div class="ln${l.flagged ? " hit" : ""}"><span>${l.n}</span><code>${esc(l.text) || " "}</code></div>`).join("")}</div>`;
+}
+const cite = loc => loc ? `<a href="#" class="cite" data-path="${esc(loc.file_path)}" data-start="${loc.start_line || 1}" data-end="${loc.end_line || loc.start_line || 1}" title="Show this code"><code>${esc(loc.file_path.split("/").pop())}:${loc.start_line || "?"}</code></a>` : "";
+async function showCite(a) {
+  try {
+    const c = await api(`/api/findings/${encodeURIComponent(current.finding.finding_id)}/code?path=${encodeURIComponent(a.dataset.path)}&start=${a.dataset.start}&end=${a.dataset.end}`);
+    popover(a, `<b class="small">${esc(c.path)}</b>${codeBlock(c.lines, c.path)}`);
+  } catch (e) { popover(a, `<p>${esc(e.message)}</p>`); }
+}
+function evidenceList(items, empty) {
+  return items.length ? `<ul class="ev">${items.map(([rule, e]) => `<li><span class="pill" title="${esc(rule.title)}">${esc(rule.rule_id)}</span> ${esc(e.explanation)} ${cite(e.location)}</li>`).join("")}</ul>` : `<p class="muted small">${empty}</p>`;
+}
+VIEWS.finding = async (main, fid) => {
+  let d;
+  try { d = await api(`/api/findings/${encodeURIComponent(fid)}`); }
+  catch (e) { main.innerHTML = `<div class="card empty"><div class="big">Finding ${esc(fid)} is not loaded</div><p class="sub">${esc(e.message)}</p><a href="#/workbench">Back to findings</a></div>`; return; }
+  current = d;
+  const f = d.finding, v = d.verdict, x = VERDICT[v.label];
+  const sup = [], con = [];
+  v.rule_results.forEach(r => { r.evidence.forEach(e => sup.push([r, e])); r.contradictions.forEach(e => con.push([r, e])); });
+  const checks = Object.entries(d.verification).filter(([k]) => k !== "notes");
+  main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>
+  <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
+    <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div></div>
+  <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
+    <div class="row-flex">${badge(v.label)}<span class="small muted">${x.hint}</span>${v.guard_triggered ? `<span class="pill" title="High FP confidence with weak evidence is never trusted">guard applied</span>` : ""}</div>
+    <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>
+    <div class="row-flex" id="scores"></div>
+    <p class="disclaimer">Scores are decision support, not approval. Only a person sets the final outcome.</p></section>
+  <div class="grid g2" style="margin-top:14px">
+    <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
+      <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
+      <tr><th>Scanner rule</th><td>${esc(f.scanner_rule_id || "not given")}</td></tr><tr><th>Scanner confidence</th><td>${esc(f.scanner_confidence || "not given")}</td></tr>
+      ${f.affected_version ? `<tr><th>Affected version</th><td>${esc(f.affected_version)}</td></tr>` : ""}
+      ${f.remediation_guidance ? `<tr><th>Suggested fix</th><td>${esc(f.remediation_guidance)}</td></tr>` : ""}
+      ${f.missing_fields && f.missing_fields.length ? `<tr><th>Fields the scanner left empty</th><td>${esc(f.missing_fields.join(", "))}</td></tr>` : ""}</table></section>
+    <section class="card"><h2>The code it points at</h2><p class="small muted">${esc(d.location.message)} ${esc(d.target_note || "")}</p>${codeBlock(d.location.lines, f.file_path)}</section></div>
+  <div class="grid g2" style="margin-top:14px" id="tour-evidence">
+    <section class="card ev-sup"><h2>Evidence it is safe <span class="small muted">(supports a false positive)</span></h2>${evidenceList(sup, "No rule found all the evidence it needs to call this safe.")}</section>
+    <section class="card ev-con"><h2>Evidence it is real <span class="small muted">(contradicts a false positive)</span></h2>${evidenceList(con, "Nothing found contradicts the false-positive idea.")}</section></div>
+  <div id="sections"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <section class="card"><h2>Open questions</h2>${v.missing_information.length ? `<ul>${v.missing_information.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : `<p class="muted small">None: everything the verdict needs is in the snapshot.</p>`}
+      <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
+    <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
+      <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
+  const holder = $("#sections");
+  SECTIONS.sort((a, b) => a[0] - b[0]).forEach(([, html]) => holder.insertAdjacentHTML("beforeend", html(d)));
+  SECTIONS.forEach(([, , wire]) => wire && wire(d, main));
+};
+document.addEventListener("click", e => { const a = e.target.closest("a.cite"); if (a) { e.preventDefault(); showCite(a); } });
+
+/* ---------------------------------------------------------------- 8.5 path view (F19) */
+const ROUTE = {GUARDED: ["Protected", "LIKELY_FALSE_POSITIVE", "✓"], UNGUARDED: ["No check on this route", "LIKELY_VALID", "✕"],
+  UNRESOLVED: ["Can't tell: code missing", "NEEDS_MANUAL_REVIEW", "?"]};
+const GUARD = {PRESENT: ["g-ok", "✓", "protects"], INSUFFICIENT: ["g-weak", "~", "not enough"], UNKNOWN: ["g-unk", "?", "cannot check"], ABSENT: ["g-no", "✕", "open"]};
+SECTIONS.push([10, d => {
+  const v = d.verdict, paths = v.paths;
+  const intro = d.pathless
+    ? `Routes are shown for context only: this kind of weakness is decided by the rule evidence (configuration, versions, literals), not by checks on the way in.`
+    : `Every ${term("route")} from an ${term("entry point", "entry point")} to the flagged line, each checked on its own for a ${term("guard")}. One unprotected route is enough for a real problem.`;
+  const body = paths.length ? paths.map((p, i) => {
+    const [label, cls, icon] = ROUTE[p.status];
+    return `<div class="route v-${cls}${p.status === "UNGUARDED" ? " open" : ""}">
+      <div class="row-flex"><b>Route ${i + 1}: ${esc(p.entry_point)}</b><span class="badge v-${cls}"><span aria-hidden="true">${icon}</span>${label}</span><span class="pill">${esc(p.entry_kind.replace(/_/g, " ").toLowerCase())}</span></div>
+      <ol class="chain">${p.steps.map((s, k) => `<li><code>${esc(s.symbol)}</code> ${cite(s.location)}${k === p.steps.length - 1 ? ` <span class="pill">flagged code</span>` : ""}</li>`).join("")}</ol>
+      ${p.guards.length ? `<ul class="guards">${p.guards.map(g => { const [c, ic, w] = GUARD[g.status]; return `<li class="${c}"><span aria-hidden="true">${ic}</span> <b>${esc(g.name)}</b> <span class="small">(${w})</span>: ${esc(g.reason)} ${cite(g.location)}</li>`; }).join("")}</ul>` : `<p class="small muted">No check of any kind was found on this route.</p>`}
+      ${p.gaps.length ? `<ul class="gaps">${p.gaps.map(g => `<li>Missing: ${esc(g)}</li>`).join("")}</ul>` : ""}</div>`;
+  }).join("") : `<p>${d.dead_ends.length ? `No route reaches the flagged code. The callers stop at <code>${esc(d.dead_ends.join(", "))}</code>, which nothing calls.` : esc(d.target_note || "No route could be traced.")}</p>`;
+  return `<section class="card" style="margin-top:14px" id="tour-paths"><h2>Routes into the flagged code (${paths.length})</h2><p class="small muted">${intro}</p>
+    <p class="proof"><b>Proof:</b> ${esc(v.proof)}</p>${body}</section>`;
+}]);
+
+/* ---------------------------------------------------------------- 8.6 score receipts (F9, F22) */
+const SCORE_INFO = {
+  fp_confidence: {name: "FP confidence", key: "FP confidence", marks: t => [t["likely_valid.max_fp_confidence"], t["likely_false_positive.min_fp_confidence"]]},
+  reference: {name: "Evidence quality", key: "evidence quality", marks: t => [t["likely_false_positive.min_reference_score"]]},
+};
+function waterfall(b, thresholds) {
+  const info = SCORE_INFO[b.name], marks = info.marks(thresholds || {});
+  let run = b.base;
+  const line = (label, weight, applied, pts, from, to, cls, tip) => {
+    const lo = Math.max(0, Math.min(from, to)), hi = Math.min(100, Math.max(from, to));
+    return `<div class="wf-row" title="${esc(tip || "")}"><span class="wf-label">${esc(label)}</span>
+      <span class="wf-track">${marks.map(m => `<i class="wf-mark" style="left:${m}%"></i>`).join("")}<i class="wf-bar ${cls}" style="left:${lo}%;width:${Math.max(hi - lo, pts ? 0.6 : 0)}%"></i></span>
+      <span class="wf-w">${weight}</span><span class="wf-a">${applied}</span><span class="wf-p">${pts > 0 ? "+" : ""}${Math.round(pts * 100) / 100}</span></div>`;
+  };
+  const rows = [...b.factors, ...b.penalties].map(f => {
+    const from = run; run += f.contribution;
+    return line(f.label, f.weight, `${Math.round(f.value * 100)}%`, f.contribution, from, run, f.contribution >= 0 ? "pos" : "neg", f.explanation);
+  });
+  const notes = [...b.factors, ...b.penalties].filter(f => f.explanation).map(f => `<li><b>${esc(f.label)}:</b> ${esc(f.explanation)}</li>`).join("");
+  return `<div class="wf"><div class="wf-row wf-head"><span class="wf-label">Factor</span><span class="wf-track small muted">0 ─ 100${marks.length ? ` (dashed: thresholds ${marks.join(", ")})` : ""}</span><span class="wf-w">Weight</span><span class="wf-a">Applied</span><span class="wf-p">Points</span></div>
+    ${rows.join("")}${line("Total", "", "", b.total, 0, b.total, "tot", "Sum of the points above, kept between 0 and 100")}</div>
+    <details class="small"><summary>What each line means</summary><ul>${notes}</ul></details>`;
+}
+function classification(v, basis) {
+  const t = v.thresholds, fp = v.fp_confidence.total, ref = v.reference.total;
+  const rules = [
+    ["guard", `FP confidence ≥ ${t["guard.high_fp_confidence"]} but evidence quality < ${t["guard.low_reference_score"]}: never trusted, goes to a person`, "NEEDS_MANUAL_REVIEW"],
+    ["proven_fp", `FP confidence ≥ ${t["likely_false_positive.min_fp_confidence"]} and evidence quality ≥ ${t["likely_false_positive.min_reference_score"]}, and no unprotected route`, "LIKELY_FALSE_POSITIVE"],
+    ["unguarded_route", `FP confidence ≤ ${t["likely_valid.max_fp_confidence"]} and one fully traced route with no check`, "LIKELY_VALID"],
+    ["contradicted", `FP confidence ≤ ${t["likely_valid.max_fp_confidence"]} and hard evidence against a false positive (for configuration, secret, version and logging weaknesses)`, "LIKELY_VALID"],
+    ["other", "Anything else: evidence is missing or points both ways", "NEEDS_MANUAL_REVIEW"],
+  ];
+  const hit = ["guard", "proven_fp", "unguarded_route", "contradicted"].includes(basis) ? basis : "other";
+  return `<p class="small">This finding: FP confidence <b>${fp}</b>, evidence quality <b>${ref}</b>.</p>
+    <table class="t small"><tr><th>Rule (checked in this order)</th><th>Result</th></tr>${rules.map(([k, text, lab]) =>
+      `<tr${k === hit ? ` class="applied"` : ""}><td>${k === hit ? "▶ " : ""}${esc(text)}</td><td>${badge(lab)}</td></tr>`).join("")}</table>`;
+}
+function explainHtml(d, which) {
+  const v = d.verdict, b = v[which], info = SCORE_INFO[which];
+  return `<h3 style="margin-top:0">${term(info.name, info.key)}: ${b.total} / 100</h3>${waterfall(b, v.thresholds)}
+    <p class="disclaimer">Scores are decision support, not approval.</p>`;
+}
+const scoreChip = (b, which) => `<span class="chip">${esc(SCORE_INFO[which].name)} <b>${b.total}</b>/100 <button class="ghost small" data-explain="${which}">Explain this</button></span>`;
+SECTIONS.push([20, d => `<section class="card" style="margin-top:14px" id="tour-receipt"><h2>Score receipts</h2>
+  <p class="small muted">Every point comes from a listed factor with a fixed weight (configurable). Hover a line for the reason.</p>
+  <div class="grid g2"><div><h3>${term("FP confidence")}: ${d.verdict.fp_confidence.total}</h3>${waterfall(d.verdict.fp_confidence, d.verdict.thresholds)}</div>
+  <div><h3>${term("Evidence quality", "evidence quality")}: ${d.verdict.reference.total}</h3>${waterfall(d.verdict.reference, d.verdict.thresholds)}</div></div>
+  <h3>How the recommendation follows from the scores</h3>${classification(d.verdict, d.decision_basis)}
+  <p class="disclaimer"><b>Scores are decision support, not approval.</b></p></section>`,
+  d => {
+    $("#scores").innerHTML = scoreChip(d.verdict.fp_confidence, "fp_confidence") + scoreChip(d.verdict.reference, "reference");
+  }]);
+document.addEventListener("click", async e => {
+  const btn = e.target.closest("[data-explain]");
+  if (!btn) return;
+  e.preventDefault();
+  const fid = btn.dataset.fid;
+  try {
+    const d = fid ? await api(`/api/findings/${encodeURIComponent(fid)}`) : current;
+    popover(btn, explainHtml(d, btn.dataset.explain));
+  } catch (err) { popover(btn, `<p>${esc(err.message)}</p>`); }
+});
+
+/* ---------------------------------------------------------------- 8.7 what would flip this + devil's advocate (F23, F24) */
+SECTIONS.push([5, d => {
+  const v = d.verdict;
+  return `<div class="grid g2" style="margin-top:14px" id="tour-flip">
+    <section class="card flip"><h2>What would flip this</h2><p class="small muted">The one fact that would change the recommendation, re-scored with the same rules.</p>
+      <p class="big-text">${esc(v.what_would_change)}</p></section>
+    <section class="card devil"><h2>Devil's advocate</h2><p class="small muted">The strongest argument for the opposite recommendation. Read it before you accept.</p>
+      <p class="big-text">${esc(v.devils_advocate)}</p></section></div>`;
+}]);
+
+/* ---------------------------------------------------------------- 8.8 review, audit timeline, export, print (F13, F14, F15, F20) */
+const reviewerName = () => localStorage.getItem("pp-reviewer") || "";
+function auditList(events) {
+  if (!events.length) return `<p class="muted small">Nothing recorded yet.</p>`;
+  return `<ol class="timeline">${events.map(e => `<li><span class="small muted">${esc(new Date(e.timestamp).toLocaleString())}</span>
+    <b>${esc(e.action)}</b> by ${esc(e.actor)}${e.finding_id ? ` · <a href="#/finding/${esc(e.finding_id)}">${esc(e.finding_id)}</a>` : ""}
+    <div class="small muted">${esc(Object.entries(e.payload || {}).filter(([k]) => k !== "seal").map(([k, x]) => `${k}: ${x}`).join(" · "))}</div>
+    <div class="small mono">#${e.seq} ${esc(e.hash.slice(0, 16))}… ← ${esc(e.prev_hash.slice(0, 10))}…</div></li>`).join("")}</ol>`;
+}
+const chainBadge = c => c.ok ? `<span class="badge v-LIKELY_FALSE_POSITIVE" title="${esc(c.reason)}">✓ Chain verified (${c.count} events)</span>`
+  : `<span class="badge v-LIKELY_VALID" title="${esc(c.reason)}">✕ Chain broken at event ${c.broken_at}</span> <span class="small">${esc(c.reason)}</span>`;
+SECTIONS.push([30, d => {
+  const r = d.review, fid = d.finding.finding_id, rec = d.verdict.label;
+  const others = Object.keys(VERDICT).filter(k => k !== rec);
+  return `<section class="card review" style="margin-top:14px" id="tour-review"><h2>Your decision</h2>
+    <p class="small muted">ProofPath only recommends. The finding stays open until a person decides here. Status: <b>${esc(r.status)}</b>${r.final_label ? ` · final: ${badge(r.final_label)} by ${esc(r.reviewer)}` : ""}</p>
+    <div class="row-flex"><label>Your name <input id="rv-name" value="${esc(reviewerName())}" placeholder="e.g. Priya (AppSec)" autocomplete="name"></label></div>
+    <div class="row-flex" style="margin:10px 0">
+      <button class="good" data-review="ACCEPT">Accept recommendation <kbd>a</kbd></button>
+      <button class="bad" data-review="EDIT">Override recommendation <kbd>o</kbd></button>
+      <button class="warn" data-review="NEEDS_REVIEW">Needs further review <kbd>n</kbd></button></div>
+    <div id="rv-override" hidden class="row-flex"><label>Change to <select id="rv-label">${others.map(k => `<option value="${k}">${VERDICT[k].text}</option>`).join("")}</select></label>
+      <span class="small muted">A note explaining why is required.</span></div>
+    <label class="small" for="rv-notes">Notes (what you checked, why you decided)</label>
+    <textarea id="rv-notes" rows="3" style="width:100%"></textarea>
+    <div class="row-flex"><button class="primary" id="rv-save" disabled>Record decision</button><span id="rv-msg" class="small" role="status"></span></div>
+    <h3>Export</h3><div class="row-flex">
+      <a class="btn" href="/api/findings/${esc(fid)}/export?format=json" download>Download JSON <kbd>e</kbd></a>
+      <a class="btn" href="/api/findings/${esc(fid)}/export?format=md" download>Download Markdown</a>
+      <a class="btn" href="/api/findings/${esc(fid)}/export?format=html" target="_blank" rel="noopener" id="rv-print">Print-ready report <kbd>p</kbd></a>
+      <span class="small muted">${term("Seal", "seal")}: <code>${esc((d.verdict.seal || "").slice(0, 23))}…</code></span></div>
+    <h3>History of this finding <span id="rv-chain"></span></h3><div id="rv-audit">${loading()}</div></section>`;
+}, async d => {
+  const fid = d.finding.finding_id;
+  let action = null;
+  const pick = a => {
+    action = a;
+    $$("[data-review]").forEach(b => b.classList.toggle("chosen", b.dataset.review === a));
+    $("#rv-override").hidden = a !== "EDIT";
+    $("#rv-save").disabled = false;
+    $("#rv-save").textContent = {ACCEPT: "Record: accept", EDIT: "Record: override", NEEDS_REVIEW: "Record: needs further review"}[a];
+    (a === "ACCEPT" ? $("#rv-save") : $("#rv-notes")).focus();
+  };
+  $$("[data-review]").forEach(b => { b.onclick = () => pick(b.dataset.review); });
+  window.pickReview = pick;
+  $("#rv-name").onchange = e => localStorage.setItem("pp-reviewer", e.target.value.trim());
+  $("#rv-save").onclick = async () => {
+    const name = $("#rv-name").value.trim();
+    if (!name) { $("#rv-msg").textContent = "Enter your name first: decisions are signed by a person."; $("#rv-name").focus(); return; }
+    localStorage.setItem("pp-reviewer", name);
+    try {
+      await api(`/api/findings/${encodeURIComponent(fid)}/review`, {method: "POST", body: {action, reviewer: name,
+        final_label: action === "EDIT" ? $("#rv-label").value : null, notes: $("#rv-notes").value}});
+      toast("Decision recorded in the audit trail."); route();
+    } catch (e) { $("#rv-msg").innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; }
+  };
+  try {
+    const [events, chain] = await Promise.all([api(`/api/audit?finding_id=${encodeURIComponent(fid)}`), api("/api/audit/verify")]);
+    $("#rv-audit").innerHTML = auditList(events); $("#rv-chain").innerHTML = chainBadge(chain);
+  } catch (e) { $("#rv-audit").innerHTML = `<p class="small">${esc(e.message)}</p>`; }
+}]);
+function findingKeys(e) {
+  const k = e.key.toLowerCase();
+  if (k === "a") { pickReview("ACCEPT"); return true; }
+  if (k === "o") { pickReview("EDIT"); return true; }
+  if (k === "n") { pickReview("NEEDS_REVIEW"); return true; }
+  if (k === "e") { $("a[download]").click(); return true; }
+  if (k === "p") { $("#rv-print").click(); return true; }
+  return false;
+}
+KEYS.push(["a", "Accept the recommendation"], ["o", "Override it (choose another outcome + note)"], ["n", "Mark as needing further review"],
+  ["e", "Download the evidence package (JSON)"], ["p", "Open the print-ready report"]);
+
+VIEWS.audit = async main => {
+  const [events, chain] = await Promise.all([api("/api/audit"), api("/api/audit/verify")]);
+  main.innerHTML = `<h1>Audit trail</h1><p class="sub">Every upload, analysis, decision and export, in order. Each entry carries the fingerprint of the one before it (an ${term("audit chain")}), so editing or deleting any entry is detected.</p>
+    <div class="card"><div class="row-flex">${chainBadge(chain)}<button id="re-verify">Verify again</button></div>${auditList(events.slice().reverse())}</div>`;
+  $("#re-verify").onclick = route;
+};
+
+/* ---------------------------------------------------------------- 8.9 live flip demo (try a change, in memory) */
+SECTIONS.push([7, d => d.verdict.paths.length || d.verdict.rule_results.length ? `<section class="card tryit" style="margin-top:14px" id="tour-tryit">
+  <h2>Try a fix <span class="pill">in memory only</span></h2>
+  <p class="small muted">Edit a file and re-run the same rules to see whether the recommendation changes. The code on disk is never touched and the stored result stays as it is; the trial is noted in the audit trail.</p>
+  <div class="row-flex"><button class="primary" id="ti-suggest">Suggest a fix</button><label class="small">File <input id="ti-path" list="ti-files" placeholder="path in the snapshot" style="min-width:320px"></label>
+    <datalist id="ti-files">${[...new Set([d.finding.file_path, ...d.verdict.paths.flatMap(p => p.steps.map(s => s.location && s.location.file_path))].filter(Boolean))].map(f => `<option value="${esc(f)}">`).join("")}</datalist>
+    <button id="ti-load">Open file</button></div>
+  <p class="small" id="ti-note"></p>
+  <textarea id="ti-code" rows="14" spellcheck="false" hidden style="width:100%;font-family:var(--mono);font-size:12.5px"></textarea>
+  <div class="row-flex"><button class="primary" id="ti-run" hidden>Re-analyse with this change</button></div><div id="ti-out" aria-live="polite"></div></section>` : "",
+d => {
+  if (!$("#ti-run")) return;
+  const fid = d.finding.finding_id;
+  const open = async (path, content, note) => {
+    try {
+      if (content == null) {
+        const c = await api(`/api/findings/${encodeURIComponent(fid)}/code?path=${encodeURIComponent(path)}&start=1&end=100000`);
+        content = c.lines.map(l => l.text).join("\n") + "\n";
+      }
+      $("#ti-path").value = path; $("#ti-code").value = content; $("#ti-code").hidden = false; $("#ti-run").hidden = false;
+      $("#ti-note").textContent = note || "Edit the code above, then re-analyse.";
+    } catch (e) { $("#ti-note").textContent = e.message; }
+  };
+  $("#ti-suggest").onclick = async () => {
+    try {
+      const s = await api(`/api/findings/${encodeURIComponent(fid)}/whatif/suggest`);
+      if (!s.path) { $("#ti-note").textContent = s.explanation; return; }
+      await open(s.path, s.content, `${s.explanation} (line ${s.inserted_line}, copied from ${s.copied_from}).`);
+      const ta = $("#ti-code"), at = s.content.split("\n").slice(0, s.inserted_line - 1).join("\n").length + 1;
+      ta.focus(); ta.setSelectionRange(at, at + s.content.split("\n")[s.inserted_line - 1].length);
+      ta.scrollTop = Math.max(0, (s.inserted_line - 4) * 17);
+    } catch (e) { $("#ti-note").textContent = e.message; }
+  };
+  $("#ti-load").onclick = () => $("#ti-path").value.trim() && open($("#ti-path").value.trim());
+  $("#ti-run").onclick = async () => {
+    $("#ti-out").innerHTML = loading("Re-analysing…");
+    try {
+      const r = await api(`/api/findings/${encodeURIComponent(fid)}/whatif`, {method: "POST", body: {path: $("#ti-path").value.trim(), content: $("#ti-code").value, actor: reviewerName() || "demo"}});
+      const col = x => `<div class="card vcard v-${x.label}"><div>${badge(x.label)}</div><p class="small">FP confidence <b>${x.fp_confidence}</b> · evidence quality <b>${x.reference}</b></p><p>${esc(x.why)}</p>
+        <ul class="small">${x.routes.map(p => `<li>${esc(p.entry_point)}: ${ROUTE[p.status][0]}</li>`).join("")}</ul></div>`;
+      $("#ti-out").innerHTML = `<h3>${r.flipped ? "The recommendation changes" : "The recommendation stays the same"} <span class="small muted">(${r.seconds}s)</span></h3>
+        <div class="grid g2"><div><b>Now</b>${col(r.before)}</div><div><b>With your change</b>${col(r.after)}</div></div><p class="small muted">${esc(r.note)}</p>`;
+    } catch (e) { $("#ti-out").innerHTML = `<p style="color:var(--red)">${esc(e.message)}</p>`; }
+  };
+}]);
+
+/* ---------------------------------------------------------------- guided tour (first visit; "Take the tour" any time) */
+const TOUR = [
+  {title: "Welcome to ProofPath", text: "Security scanners raise many alarms that turn out to be harmless. ProofPath reads the code behind each alarm and shows the evidence for and against it, so a person can decide quickly. It recommends; it never closes anything.", at: "#btn-demo", go: null},
+  {title: "1. Load the demo", text: "One click loads the team-made synthetic examples (plus the official cases, if their data zip is installed) and analyses them all. Or upload your own scanner export (JSON or CSV).", at: "#btn-demo", go: null},
+  {title: "2. Three colours, one sentence", text: "Green = likely false positive, amber = needs review, red = likely valid. Each finding gets one plain sentence: why, and what would change it.", at: "#tour-verdicts", go: "#/dashboard"},
+  {title: "3. Open a finding", text: "The findings list is ordered by risk (severity × uncertainty). Click a row, or use j / k and Enter. Every score has an 'Explain this' button showing exactly where each point came from.", at: "#nav-workbench", go: null},
+  {title: "4. Decide and keep a record", text: "On a finding, accept, override or ask for more review (keys a / o / n). Every decision is signed, chained in the audit trail, and exportable as a print-ready report.", at: "#btn-keys", go: null},
+];
+function tour(step = 0) {
+  const t = $("#tour"), s = TOUR[step];
+  if (!s) { t.hidden = true; localStorage.setItem("pp-toured", "1"); $$(".tour-spot").forEach(x => x.classList.remove("tour-spot")); return; }
+  if (s.go && !location.hash.startsWith(s.go)) { location.hash = s.go; }
+  setTimeout(() => {
+    $$(".tour-spot").forEach(x => x.classList.remove("tour-spot"));
+    const el = $(s.at); if (el) { el.classList.add("tour-spot"); el.scrollIntoView({block: "nearest"}); }
+    t.innerHTML = `<div class="tour-box" role="dialog" aria-labelledby="tour-h"><div class="small muted">Step ${step + 1} of ${TOUR.length}</div>
+      <h2 id="tour-h">${esc(s.title)}</h2><p>${esc(s.text)}</p><div class="row-flex">
+      ${step ? `<button id="t-back">Back</button>` : ""}<button class="primary" id="t-next">${step === TOUR.length - 1 ? "Finish" : "Next"}</button>
+      <button class="ghost" id="t-skip">Skip tour</button></div></div>`;
+    t.hidden = false;
+    $("#t-next").onclick = () => tour(step + 1); $("#t-skip").onclick = () => tour(TOUR.length);
+    if ($("#t-back")) $("#t-back").onclick = () => tour(step - 1);
+    $("#t-next").focus();
+  }, s.go ? 400 : 0);
+}
+$("#btn-tour").onclick = () => tour(0);
+window.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem("pp-toured")) tour(0); });

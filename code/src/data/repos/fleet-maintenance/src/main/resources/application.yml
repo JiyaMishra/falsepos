@@ -1,0 +1,18 @@
+# team-created synthetic (T35)
+spring:
+  application:
+    name: fleet-maintenance
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:prod}
+server:
+  port: 8443
+  error:
+    include-message: never
+    include-stacktrace: never
+fleet:
+  telematics:
+    api-key: ${TELEMATICS_API_KEY}
+  manuals:
+    dir: /srv/fleet/manuals
+  mail:
+    username: fleet-notify

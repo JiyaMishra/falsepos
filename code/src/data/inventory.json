@@ -1,0 +1,644 @@
+{
+  "_provenance": "team-created synthetic (T35)",
+  "applications": [
+    {
+      "app_id": "APP-OFF-001",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login via corporate SSO",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "reporting-module",
+          "expected_commit": "d40df4e44286c375f3de8b315d7bdbd9a4d76719",
+          "expected_branch": "training/candidate-01"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-001. "
+    },
+    {
+      "app_id": "APP-OFF-002",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "OIDC JWT",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "customer-search-service",
+          "expected_commit": "58745cf5f5b591c748a85a78a3300a4fbf1ac4e3",
+          "expected_branch": "training/candidate-02"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-002. "
+    },
+    {
+      "app_id": "APP-OFF-003",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "document-vault",
+          "expected_commit": "080b0c0963993574799ee89f4aacd8a9fbbc73d4",
+          "expected_branch": "training/candidate-03"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-003. "
+    },
+    {
+      "app_id": "APP-OFF-004",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "OIDC JWT",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "inventory-ledger",
+          "expected_commit": "844427eb40cd01665788b6b9b289bfe552c033c4",
+          "expected_branch": "training/candidate-04"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-004. "
+    },
+    {
+      "app_id": "APP-OFF-005",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login; anonymous read",
+      "data_classification": "Public",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "community-forum",
+          "expected_commit": "9dfed939c08e3887de1a50d76e11cf9fd4f45e3b",
+          "expected_branch": "training/candidate-05"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-005. "
+    },
+    {
+      "app_id": "APP-OFF-006",
+      "application_type": "Internal web application",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login via corporate SSO",
+      "data_classification": "Restricted",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "payroll-admin",
+          "expected_commit": "c317de573c971bac62f95940686e8d0945bd1b7d",
+          "expected_branch": "training/candidate-06"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-006. "
+    },
+    {
+      "app_id": "APP-OFF-007",
+      "application_type": "Customer-facing web API",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "OIDC JWT",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "order-history",
+          "expected_commit": "703bee1344c97989c52046f61e880fbbc6a7237d",
+          "expected_branch": "training/candidate-07"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-007. "
+    },
+    {
+      "app_id": "APP-OFF-008",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Form login",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "identity-portal",
+          "expected_commit": "4047b74443426e36df418794307e1471ef2ac6c1",
+          "expected_branch": "training/candidate-08"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-008. "
+    },
+    {
+      "app_id": "APP-OFF-009",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "media-archive",
+          "expected_commit": "00dbff5743970ba600a50a93016973bbcf740270",
+          "expected_branch": "training/candidate-09"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-009. "
+    },
+    {
+      "app_id": "APP-OFF-010",
+      "application_type": "Customer-facing web API",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": null,
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "subscription-hub",
+          "expected_commit": "a849a6a60f06c1b798b772cfdf3f34fcece166b0",
+          "expected_branch": "training/candidate-10"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-010. Incomplete on purpose: authentication pattern and trust boundaries not recorded."
+    },
+    {
+      "app_id": "APP-OFF-011",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "billing-workspace",
+          "expected_commit": "add61f2e165c968a515afa849357e148c5fd4a1d",
+          "expected_branch": "training/candidate-11"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-011. "
+    },
+    {
+      "app_id": "APP-OFF-012",
+      "application_type": "Internal web application",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login via corporate SSO",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "knowledge-base",
+          "expected_commit": "6a9b3e2114905997c17492bae062937cf8ff67af",
+          "expected_branch": "training/candidate-12"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-012. "
+    },
+    {
+      "app_id": "APP-OFF-013",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login",
+      "data_classification": "Restricted",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "claims-intake",
+          "expected_commit": "cdd135f3362420d69c148ae82519e3cd695c2017",
+          "expected_branch": "training/candidate-13"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-013. "
+    },
+    {
+      "app_id": "APP-OFF-014",
+      "application_type": "Machine-to-machine API",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "edge-ingest-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Device tokens",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "telemetry-gateway",
+          "expected_commit": "0a0c34fac5542a95cad50a7df629be27c3255e15",
+          "expected_branch": "training/candidate-14"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-014. "
+    },
+    {
+      "app_id": "APP-OFF-015",
+      "application_type": "Federation service",
+      "internet_exposure": null,
+      "hosting_zone": null,
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "SAML/OIDC federation",
+      "data_classification": "Confidential",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "partner-login-bridge",
+          "expected_commit": "3cecac0fc183c5c0c6f7263a4523b441daf3cc0b",
+          "expected_branch": "training/candidate-15"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-015. Incomplete on purpose: exposure and hosting zone not recorded."
+    },
+    {
+      "app_id": "APP-OFF-016",
+      "application_type": "Machine-to-machine API",
+      "internet_exposure": "internal",
+      "hosting_zone": "factory-network",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Mutual TLS (per inventory)",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "device-provisioning",
+          "expected_commit": "698b229ee8f96c39b1972ebcc9b1793bbb0314be",
+          "expected_branch": "training/candidate-16"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-016. "
+    },
+    {
+      "app_id": "APP-OFF-017",
+      "application_type": "Event-driven service",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Signed webhooks",
+      "data_classification": "Restricted",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "payment-notifications",
+          "expected_commit": "b757db3ffa6872bf0c0c2ab1cc52ba7f13d4065a",
+          "expected_branch": "training/candidate-17"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Public internet to web tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-017. "
+    },
+    {
+      "app_id": "APP-OFF-018",
+      "application_type": "Batch integration",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-batch-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Service account",
+      "data_classification": "Internal",
+      "deployment_profile": null,
+      "repository_mapping": [
+        {
+          "repository_name": "warehouse-sync",
+          "expected_commit": null,
+          "expected_branch": "training/candidate-18"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-018. Incomplete on purpose: deployment profile and expected commit not recorded."
+    },
+    {
+      "app_id": "APP-OFF-019",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "OIDC JWT",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "analytics-query",
+          "expected_commit": "aefddc90f68fce3e8a564071a6647bd6bea3043a",
+          "expected_branch": "training/candidate-19"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-019. "
+    },
+    {
+      "app_id": "APP-OFF-020",
+      "application_type": "Internal web application",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java",
+        "Spring Boot"
+      ],
+      "authentication_pattern": "Session login via corporate SSO",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "repository_mapping": [
+        {
+          "repository_name": "newsletter-composer",
+          "expected_commit": "7b696a473f5135032b568a806b345c925736d870",
+          "expected_branch": "training/candidate-20"
+        }
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "trust_boundaries": [
+        "Corporate network to app tier"
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Context for official case CASE-020. "
+    },
+    {
+      "app_id": "APP-T35-FLEET",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "corp-app-tier",
+      "technology_stack": [
+        "Java 21",
+        "Spring Boot 3.2",
+        "PostgreSQL",
+        "Maven"
+      ],
+      "authentication_pattern": "OIDC JWT from corporate SSO; depot assignment carried as DEPOT_<code> authority",
+      "data_classification": "Internal",
+      "deployment_profile": "prod",
+      "upstream_dependencies": [
+        "corporate-sso",
+        "telematics-vendor-api"
+      ],
+      "downstream_dependencies": [
+        "fleet-postgres",
+        "smtp-relay"
+      ],
+      "trust_boundaries": [
+        "All /api traffic arrives through the SSO gateway with a validated JWT",
+        "Outbound call to the telematics vendor over the internet"
+      ],
+      "repository_mapping": [
+        {
+          "repository_name": "fleet-maintenance",
+          "expected_commit": "a41c9e0f7b2d58c3e19f6a0b4d7e2c81f5a9b360",
+          "expected_branch": "main"
+        }
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Team-made sample application."
+    },
+    {
+      "app_id": "APP-T35-TIX",
+      "application_type": "Customer-facing web application",
+      "internet_exposure": "internet-facing",
+      "hosting_zone": "public-cloud-web-tier",
+      "technology_stack": [
+        "Java 21",
+        "Spring Boot 3.3",
+        "MySQL",
+        "Gradle"
+      ],
+      "authentication_pattern": "Form login with server-side session; anonymous access to public event pages",
+      "data_classification": "Confidential (cardholder data in transit)",
+      "deployment_profile": "prod",
+      "upstream_dependencies": [
+        "cdn-edge",
+        "payment-gateway"
+      ],
+      "downstream_dependencies": [
+        "ticketing-mysql",
+        "payment-gateway"
+      ],
+      "trust_boundaries": [
+        "Public internet to web tier",
+        "Payment gateway webhooks enter from the internet and are HMAC-signed"
+      ],
+      "repository_mapping": [
+        {
+          "repository_name": "event-ticketing",
+          "expected_commit": "7e2b9d41c0a3f86e5b17d920c4a8e3f1b6d05a27",
+          "expected_branch": "release/4.2"
+        }
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Team-made sample application."
+    },
+    {
+      "app_id": "APP-T35-LAB",
+      "application_type": "Internal web API",
+      "internet_exposure": "internal",
+      "hosting_zone": "campus-datacenter",
+      "technology_stack": [
+        "Java 17",
+        "Spring Boot 3.2",
+        "H2",
+        "Maven"
+      ],
+      "authentication_pattern": "HTTP Basic for staff; HMAC token for lab instruments",
+      "data_classification": null,
+      "deployment_profile": null,
+      "upstream_dependencies": [
+        "campus-sso"
+      ],
+      "downstream_dependencies": [],
+      "trust_boundaries": [],
+      "repository_mapping": [
+        {
+          "repository_name": "lab-scheduler",
+          "expected_commit": "c95f03a7e1b84d26f0a3c7e9d15b2864a0e7f3c1",
+          "expected_branch": "main"
+        }
+      ],
+      "source": "TEAM_SYNTHETIC",
+      "notes": "Team-made sample application. Incomplete on purpose: no deployment profile, data classification or trust boundaries."
+    }
+  ]
+}

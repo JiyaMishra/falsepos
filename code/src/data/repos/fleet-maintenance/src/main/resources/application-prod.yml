@@ -1,0 +1,4 @@
+# team-created synthetic (T35)
+fleet:
+  mail:
+    password: ${FLEET_MAIL_PASSWORD}
