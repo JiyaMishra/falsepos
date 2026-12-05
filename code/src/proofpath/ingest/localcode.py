@@ -98,7 +98,9 @@ def validate_local_root(path: str) -> Path:
             if os.environ.get(name)
         )
     for blocked in system_folders:
-        if root.is_relative_to(blocked) and not str(root).startswith(("/var/folders", "/private/var/folders", "/private/tmp", "/tmp")):
+        if root.is_relative_to(blocked) and not str(root).startswith(
+            ("/var/folders", "/private/var/folders", "/private/tmp", "/tmp")
+        ):
             raise UnsafePathError(f"{root} is a system folder and cannot be read")
     for name in BLOCKED_UNDER_HOME:
         if root.is_relative_to(_HOME / name):

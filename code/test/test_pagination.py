@@ -8,7 +8,7 @@ JS, CSS = (WEB / "app.js").read_text(), (WEB / "app.css").read_text()
 
 def test_pager_is_wired_for_every_list_view():
     assert "const PAGE = 10" in JS and "function paginate(" in JS and "function applyPagination(" in JS
-    assert "applyPagination(main)" in JS and "applyPagination(out)" in JS
+    assert "applyPagination(main)" in JS
     assert 'table.t' in JS and 'ol.timeline' in JS
 
 

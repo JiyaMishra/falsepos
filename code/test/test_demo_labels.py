@@ -26,7 +26,7 @@ def test_boilerplate_lines_are_gone():
 def test_demo_button_and_coverage():
     assert 'id="btn-demotour"' in HTML and ">Demo<" in HTML and "Demo script" not in HTML + JS
     for part in ("#journey", "#tour-next", "#tour-verdicts", "#tour-filters", "#tour-verdict", "#tour-paths", "#tour-receipt", "#tour-tryit",
-                 "#tour-flip", "#tour-review", "#zip-card", "#ck-card", "#/apps", "#/audit", "#/repos", "#/check", "#/workbench"):
+                 "#tour-flip", "#tour-review", "#snapshot-list", "#btn-upload", "#/apps", "#/audit", "#/repos", "#/workbench"):
         assert part in DEMO, part
 
 

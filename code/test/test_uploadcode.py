@@ -108,11 +108,18 @@ def test_every_proofpath_import_points_at_a_real_module():
     """Lazy imports inside functions are not run at start-up, so check them all here."""
     import ast
     from pathlib import Path
+
     src = Path(__file__).parents[1] / "src"
     missing = []
     for p in src.rglob("*.py"):
         for n in ast.walk(ast.parse(p.read_text())):
-            names = [n.module] if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module else [a.name for a in getattr(n, "names", [])] if isinstance(n, ast.Import) else []
+            names = (
+                [n.module]
+                if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module
+                else [a.name for a in getattr(n, "names", [])]
+                if isinstance(n, ast.Import)
+                else []
+            )
             for m in names:
                 if m.startswith("proofpath"):
                     f = src / Path(*m.split("."))

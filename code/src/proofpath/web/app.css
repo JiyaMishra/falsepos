@@ -262,3 +262,23 @@ details summary{color:var(--link)}
 .big{font-weight:600}
 .top button:not(.primary):not(.ghost){background:transparent;border-color:rgba(255,255,255,.75);color:#fff} .top button:not(.primary):not(.ghost):hover{background:rgba(255,255,255,.16);border-color:#fff;box-shadow:none}
 .top .actions #btn-demo{background:#fff !important;border-color:#fff !important;color:var(--ink) !important}
+
+button.analysis-action.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--link);
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.analysis-action.ghost:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--link);
+  box-shadow: none;
+}
+.analysis-action svg { width: 14px; height: 14px; flex: none; }
