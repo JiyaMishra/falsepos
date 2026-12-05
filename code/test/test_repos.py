@@ -1,13 +1,13 @@
 """Plan task 4.1: registry, locator and local-only guard."""
 
-from fixtures import needs_official
 import pytest
 
-from proofpath.datapaths import DATA_DIR, REPOS_DIR, official_zip
-from proofpath.enrich import enrich
-from proofpath.ingest import load_file, load_official_zip
-from proofpath.repos import RepoRegistry, UnsafePathError, locate, safe_relpath
-from proofpath.schemas import load_inventory
+from fixtures import needs_official
+from proofpath.analysis.repos import RepoRegistry, UnsafePathError, locate, safe_relpath
+from proofpath.core.datapaths import DATA_DIR, REPOS_DIR, official_zip
+from proofpath.core.schemas import load_inventory
+from proofpath.ingest.enrich import enrich
+from proofpath.ingest.findings import load_file, load_official_zip
 
 REG = RepoRegistry()
 TEAM = {f.finding_id: f for f in load_file(DATA_DIR / "findings_dump.json").findings}
@@ -24,8 +24,11 @@ def test_registry_holds_team_repos_and_20_official_cases():
 
 
 def test_every_finding_location_checks_out_except_planted_errors():
-    bad = [f.finding_id for f in list(TEAM.values()) + list(OFFICIAL.values())
-           if locate(f, REG).in_range is False or not locate(f, REG).file_found]
+    bad = [
+        f.finding_id
+        for f in list(TEAM.values()) + list(OFFICIAL.values())
+        if locate(f, REG).in_range is False or not locate(f, REG).file_found
+    ]
     # FLT-013 has no line (file found), LAB-012 file missing, LAB-014 past end of file.
     assert sorted(bad) == ["T35-LAB-012", "T35-LAB-014"]
 
@@ -42,8 +45,18 @@ def test_registry_feeds_enrichment_location_and_manifest_checks():
     assert e.verification.commit is False and e.verification.scanner_location is False
 
 
-@pytest.mark.parametrize("bad", ["https://example.invalid/r.git", "git@example.invalid:r.git", "/etc/passwd",
-                                 "../secrets.txt", "src/../../x", "C:\\Windows\\x", "file:///etc/passwd"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "https://example.invalid/r.git",
+        "git@example.invalid:r.git",
+        "/etc/passwd",
+        "../secrets.txt",
+        "src/../../x",
+        "C:\\Windows\\x",
+        "file:///etc/passwd",
+    ],
+)
 def test_unsafe_paths_are_refused(bad):
     with pytest.raises(UnsafePathError):
         safe_relpath(bad)

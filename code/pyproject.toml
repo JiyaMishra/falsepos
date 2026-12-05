@@ -1,0 +1,100 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+# Install for development with `pip install -e code` (editable): the engine reads its data and
+# sample snapshots from code/src/data, next to the package, so a plain wheel install is not supported.
+[project]
+name = "proofpath"
+dynamic = ["version"]
+description = "Evidence-based, deterministic triage of security scanner findings (false-positive investigator)."
+requires-python = ">=3.12"
+authors = [{ name = "Team T35" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Framework :: FastAPI",
+    "Topic :: Security",
+]
+# Loose ranges for installs as a library; requirements.txt pins the exact tested versions.
+dependencies = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn>=0.34,<0.35",
+    "pydantic>=2.10,<3",
+    "PyYAML>=6.0,<7",
+    "javalang==0.13.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3,<9", "httpx>=0.28,<0.29", "ruff>=0.17,<0.18"]
+desktop = ["pywebview>=5.4,<6"]
+
+[project.scripts]
+proofpath = "proofpath.main:run"
+proofpath-desktop = "proofpath.desktop:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "proofpath.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["proofpath*"]
+
+[tool.setuptools.package-data]
+proofpath = ["web/*"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["test"]
+pythonpath = ["src"]
+addopts = "-q"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+force-exclude = true  # honour the excludes below when pre-commit passes file names
+src = ["src", "test", "scripts"]
+# Shipped sample data and the browser UI are not Python we lint.
+# The UI and its tests belong to the UI work stream and are left as their owner wrote them.
+extend-exclude = [
+    "src/data",
+    "src/proofpath/web",
+    "test/test_ui.py",
+    "test/test_checkflow.py",
+    "test/test_demo_labels.py",
+    "test/test_factor_dropdowns.py",
+    "test/test_journey.py",
+    "test/test_pagination.py",
+    "test/test_panels.py",
+]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import order
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "C4",       # comprehensions
+    "RUF",      # ruff-specific
+]
+ignore = [
+    "E501",     # long lines: the formatter handles code; long strings and comments are allowed
+    "SIM108",   # ternary rewrites hurt readability of the rule checks
+    "RUF001", "RUF002", "RUF003",  # typographic characters in user-facing text are intentional
+    "C408",     # dict(a=1) keyword style is used on purpose for record-like literals
+    "UP042",    # (str, Enum) -> StrEnum changes str()/format() output, which reaches exports
+    "B905",     # zip(strict=) would add a runtime check the engine does not need
+]
+
+[tool.ruff.lint.per-file-ignores]
+"test/**" = ["B011", "SIM", "RUF012", "UP031"]  # %-templates keep embedded Java braces readable
+
+[tool.ruff.lint.isort]
+known-first-party = ["proofpath"]
+
+[tool.ruff.format]
+docstring-code-format = true

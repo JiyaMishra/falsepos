@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from proofpath.models import VerdictLabel
+from proofpath.core.models import VerdictLabel
 
 WEB = Path(__file__).parents[1] / "src/proofpath/web"
 JS, HTML = (WEB / "app.js").read_text(), (WEB / "index.html").read_text()

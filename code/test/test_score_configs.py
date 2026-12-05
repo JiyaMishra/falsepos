@@ -6,9 +6,9 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from proofpath.datapaths import DATA_DIR
-from proofpath.models import Verification
-from proofpath.schemas import FpConfig, RefConfig, load_fp_config, load_ref_config
+from proofpath.core.datapaths import DATA_DIR
+from proofpath.core.models import Verification
+from proofpath.core.schemas import FpConfig, RefConfig, load_fp_config, load_ref_config
 
 FP_RAW = yaml.safe_load((DATA_DIR / "fp_config.yaml").read_text())
 REF_RAW = yaml.safe_load((DATA_DIR / "ref_config.yaml").read_text())
@@ -45,7 +45,7 @@ def test_thresholds_must_be_ordered():
 def test_guard_cannot_be_weaker_than_the_fp_band():
     raw = copy.deepcopy(FP_RAW)
     raw["thresholds"]["guard"]["low_reference_score"] = 40
-    with pytest.raises(ValidationError, match="guard.low_reference_score"):
+    with pytest.raises(ValidationError, match=r"guard\.low_reference_score"):
         FpConfig.model_validate(raw)
 
 

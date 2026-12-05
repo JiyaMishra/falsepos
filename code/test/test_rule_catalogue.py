@@ -4,9 +4,9 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from proofpath.datapaths import DATA_DIR
-from proofpath.models import RuleFamily
-from proofpath.schemas import RuleCatalogue, load_rule_catalogue
+from proofpath.core.datapaths import DATA_DIR
+from proofpath.core.models import RuleFamily
+from proofpath.core.schemas import RuleCatalogue, load_rule_catalogue
 
 
 def test_catalogue_covers_all_seven_families():

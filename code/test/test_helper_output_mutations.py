@@ -3,13 +3,13 @@
 Each test breaks the protection in a helper and checks that the finding stops being a likely false
 positive, so the rules credit the control only when it really is there. In-memory edits only."""
 
-from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath import api
+from fixtures import needs_official
+from proofpath.app import api
+from proofpath.app.service import Service
 from proofpath.main import app
-from proofpath.service import Service
 
 IDS = ["CASE-003", "CASE-005", "CASE-013"]
 
@@ -48,22 +48,40 @@ def test_resolver_without_containment_is_not_credited(client):
 @needs_official
 def test_resolver_output_not_used_is_not_credited(client):
     c, s = client
-    r = _edit(c, s, "CASE-003", "DocumentService.java", "storageGateway.open(resolved)",
-              "storageGateway.open(java.nio.file.Paths.get(requestedFile))")
+    r = _edit(
+        c,
+        s,
+        "CASE-003",
+        "DocumentService.java",
+        "storageGateway.open(resolved)",
+        "storageGateway.open(java.nio.file.Paths.get(requestedFile))",
+    )
     assert r["after"]["label"] != "LIKELY_FALSE_POSITIVE"
 
 
 @needs_official
 def test_one_unescaped_view_field_is_not_credited(client):
     c, s = client
-    r = _edit(c, s, "CASE-005", "PostViewMapper.java", "new PostView(HtmlEscaper.escape(post.author()),",
-              "new PostView(post.author(),")
+    r = _edit(
+        c,
+        s,
+        "CASE-005",
+        "PostViewMapper.java",
+        "new PostView(HtmlEscaper.escape(post.author()),",
+        "new PostView(post.author(),",
+    )
     assert r["after"]["label"] != "LIKELY_FALSE_POSITIVE"
 
 
 @needs_official
 def test_upload_without_content_sniffing_or_server_name_is_not_credited(client):
     c, s = client
-    r = _edit(c, s, "CASE-013", "AttachmentService.java", "String attachmentId = UUID.randomUUID().toString();",
-              "String attachmentId = originalName;")
+    r = _edit(
+        c,
+        s,
+        "CASE-013",
+        "AttachmentService.java",
+        "String attachmentId = UUID.randomUUID().toString();",
+        "String attachmentId = originalName;",
+    )
     assert r["after"]["label"] != "LIKELY_FALSE_POSITIVE"

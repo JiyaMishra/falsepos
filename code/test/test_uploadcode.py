@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath.uploadcode import BadArchiveError, ZipUploadSnapshot
+from proofpath.ingest.uploadcode import BadArchiveError, ZipUploadSnapshot
 
 
 def make_zip(files: dict, raw_names=False) -> bytes:
@@ -19,8 +19,16 @@ def make_zip(files: dict, raw_names=False) -> bytes:
 
 
 def test_reads_source_strips_top_folder_and_skips_secrets_and_junk():
-    data = make_zip({"app/src/A.java": "class A {}", "app/.env": "KEY=1", "app/server.pem": "x", "app/build/B.java": "b",
-                     "app/logo.png": "x", "app/pom.xml": "<p/>"})
+    data = make_zip(
+        {
+            "app/src/A.java": "class A {}",
+            "app/.env": "KEY=1",
+            "app/server.pem": "x",
+            "app/build/B.java": "b",
+            "app/logo.png": "x",
+            "app/pom.xml": "<p/>",
+        }
+    )
     s = ZipUploadSnapshot("app", data)
     assert s.files() == ["pom.xml", "src/A.java"] and s.read("src/A.java") == "class A {}"
     assert s.skipped["secret_like"] == 2 and s.skipped["other_type"] == 1
@@ -52,16 +60,18 @@ def test_nothing_is_written_to_disk(tmp_path, monkeypatch):
 @pytest.fixture
 def client():
     from proofpath.main import app
+
     return TestClient(app)
 
 
 def post(client, name, data, replace=False):
-    return client.post("/api/code", json={"name": name, "content_base64": base64.b64encode(data).decode(), "replace": replace})
+    return client.post(
+        "/api/code", json={"name": name, "content_base64": base64.b64encode(data).decode(), "replace": replace}
+    )
 
 
 def test_endpoint_conflict_replace_and_rescan_offer(client):
     client.post("/api/demo")
-    fid = next(iter(client.get("/api/findings").json()))["finding_id"] if isinstance(client.get("/api/findings").json(), list) else None
     zdata = make_zip({"x/A.java": "class A {}"})
     r = post(client, "zip-test-repo", zdata)
     assert r.status_code == 200 and r.json()["files"] == 1 and r.json()["replaced"] is False
@@ -69,7 +79,9 @@ def test_endpoint_conflict_replace_and_rescan_offer(client):
     again = post(client, "zip-test-repo", zdata)
     assert again.status_code == 409
     assert post(client, "zip-test-repo", zdata, replace=True).json()["replaced"] is True
-    assert any(x["snapshot_id"] == "zip-test-repo" and x["kind"] == "uploaded zip" for x in client.get("/api/repos").json())
+    assert any(
+        x["snapshot_id"] == "zip-test-repo" and x["kind"] == "uploaded zip" for x in client.get("/api/repos").json()
+    )
 
 
 def test_endpoint_rejects_bad_base64_and_bad_zip(client):
@@ -79,5 +91,9 @@ def test_endpoint_rejects_bad_base64_and_bad_zip(client):
 
 def test_upload_never_starts_analysis():
     import inspect
-    from proofpath import api
-    assert "start_analysis" not in inspect.getsource(api.upload_code) and "analyse(" not in inspect.getsource(api.upload_code)
+
+    from proofpath.app import api
+
+    assert "start_analysis" not in inspect.getsource(api.upload_code) and "analyse(" not in inspect.getsource(
+        api.upload_code
+    )

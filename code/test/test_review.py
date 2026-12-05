@@ -1,12 +1,12 @@
 """Plan task 7.2: reviewer actions. Nothing auto-closes (F13, F16)."""
 
-from fixtures import needs_official
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath import api
+from fixtures import needs_official
+from proofpath.app import api
+from proofpath.app.service import Service
 from proofpath.main import app
-from proofpath.service import Service
 
 
 @pytest.fixture()
@@ -39,8 +39,13 @@ def test_override_needs_other_label_and_note(client):
     assert post(client, "CASE-001", action="EDIT", final_label="LIKELY_VALID").status_code == 422
     bad = post(client, "CASE-001", action="REJECT", final_label="LIKELY_FALSE_POSITIVE", notes="x")
     assert bad.status_code == 422 and "different outcome" in bad.json()["detail"]
-    ok = post(client, "CASE-001", action="Override Recommendation", final_label="NEEDS_MORE_EVIDENCE",
-              notes="Policy bean may be replaced in prod profile.").json()
+    ok = post(
+        client,
+        "CASE-001",
+        action="Override Recommendation",
+        final_label="NEEDS_MORE_EVIDENCE",
+        notes="Policy bean may be replaced in prod profile.",
+    ).json()
     assert ok["state"]["final_label"] == "NEEDS_MANUAL_REVIEW" and ok["state"]["agrees_with_recommendation"] is False
 
 

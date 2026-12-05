@@ -6,10 +6,11 @@ import socket
 import pytest
 from fastapi.testclient import TestClient
 
-from proofpath import desktop, localcode
-from proofpath.localcode import LocalFolderSnapshot, read_git_head, validate_local_root
+from proofpath import desktop
+from proofpath.analysis.repos import UnsafePathError
+from proofpath.ingest import localcode
+from proofpath.ingest.localcode import LocalFolderSnapshot, read_git_head, validate_local_root
 from proofpath.main import app
-from proofpath.repos import UnsafePathError
 
 SHA = "a" * 40
 
@@ -77,7 +78,9 @@ def test_file_cap_is_reported(project, monkeypatch):
     assert len(snap.files()) == 2 and snap.truncated
 
 
-@pytest.mark.parametrize("bad", ["", "   ", "https://github.com/x/y", "git@github.com:x/y.git", "/", "/etc", "/usr/lib"])
+@pytest.mark.parametrize(
+    "bad", ["", "   ", "https://github.com/x/y", "git@github.com:x/y.git", "/", "/etc", "/usr/lib"]
+)
 def test_dangerous_or_remote_locations_are_refused(bad):
     with pytest.raises(UnsafePathError):
         validate_local_root(bad)
@@ -150,5 +153,6 @@ def test_wait_until_up_gives_up_quickly_when_nothing_listens():
 
 def test_desktop_main_turns_on_local_mode_and_binds_loopback_only():
     import inspect
+
     src = inspect.getsource(desktop.main)
     assert 'PROOFPATH_LOCAL"] = "1"' in src and 'host="127.0.0.1"' in src

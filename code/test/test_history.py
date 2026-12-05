@@ -1,11 +1,9 @@
 """Plan task 5.5: history comparison (supports / contrasts / not applicable)."""
 
-from fixtures import needs_official
-from fixtures import investigate
-
-from proofpath.history import compare_history, load_history
-from proofpath.models import VerdictLabel
-from proofpath.rules import run_rules
+from fixtures import investigate, needs_official
+from proofpath.core.models import VerdictLabel
+from proofpath.decision.history import compare_history, load_history
+from proofpath.rules.engine import run_rules
 from test_rule_checks import API, AUTHZ
 
 

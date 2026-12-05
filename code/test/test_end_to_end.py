@@ -5,20 +5,31 @@ import time
 
 from fastapi.testclient import TestClient
 
-from proofpath import api
-from proofpath.audit import AuditLog
+from proofpath.app import api
+from proofpath.app.audit import AuditLog
+from proofpath.app.service import Service
 from proofpath.main import app
-from proofpath.service import Service
 
 
 def test_upload_analyse_review_export(monkeypatch):
     monkeypatch.setattr(api, "SERVICE", Service(audit=AuditLog()))
     c = TestClient(app)
-    dump = json.dumps([{
-        "finding_id": "E2E-1", "application_id": "APP-T35-TIX", "cwe": "639", "title": "IDOR on ticket owner",
-        "severity": "HIGH", "scan_type": "SAST", "line_number": 20, "end_line": 23,
-        "file_path": "src/main/java/com/t35/synthetic/tickets/transfer/TicketTransferRepository.java",
-        "repository_name": "event-ticketing"}])
+    dump = json.dumps(
+        [
+            {
+                "finding_id": "E2E-1",
+                "application_id": "APP-T35-TIX",
+                "cwe": "639",
+                "title": "IDOR on ticket owner",
+                "severity": "HIGH",
+                "scan_type": "SAST",
+                "line_number": 20,
+                "end_line": 23,
+                "file_path": "src/main/java/com/t35/synthetic/tickets/transfer/TicketTransferRepository.java",
+                "repository_name": "event-ticketing",
+            }
+        ]
+    )
     up = c.post("/api/upload", json={"filename": "scan.json", "content": dump}).json()
     assert up["loaded"] == 1, up
     job = c.post("/api/analyse", json={"finding_ids": ["E2E-1"]}).json()

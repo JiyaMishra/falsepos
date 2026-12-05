@@ -1,11 +1,11 @@
 """Plan task 2.2: team-made findings dump (CSV and JSON)."""
 
-from fixtures import needs_official
 from collections import Counter
 
-from proofpath.datapaths import REPOS_DIR
-from proofpath.models import Severity
-from proofpath.schemas import CANONICAL_FIELDS, PROVENANCE, canonical_row_to_finding, load_inventory
+from fixtures import needs_official
+from proofpath.core.datapaths import REPOS_DIR
+from proofpath.core.models import Severity
+from proofpath.core.schemas import CANONICAL_FIELDS, PROVENANCE, canonical_row_to_finding, load_inventory
 
 
 def test_json_and_csv_hold_the_same_findings(dump_json_rows, dump_csv_rows):

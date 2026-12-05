@@ -1,9 +1,9 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
 
-from proofpath.models import (
+from proofpath.core.models import (
     GENESIS_HASH,
     AppContext,
     AuditEvent,
@@ -31,7 +31,7 @@ from proofpath.models import (
     Verification,
 )
 
-NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 LOC = CodeLocation(file_path="Svc.java", start_line=10, end_line=12)
 
 
@@ -116,9 +116,12 @@ def test_app_context_allows_incomplete_records():
 def test_verification_lists_everything_not_confirmed():
     v = Verification(commit=True, branch=False, inventory_record=True)
     assert v.unverified() == ["branch", "deployment_profile", "scanner_location"]
-    assert Verification(
-        commit=True, branch=True, deployment_profile=True, inventory_record=True, scanner_location=True
-    ).unverified() == []
+    assert (
+        Verification(
+            commit=True, branch=True, deployment_profile=True, inventory_record=True, scanner_location=True
+        ).unverified()
+        == []
+    )
 
 
 # ---------------------------------------------------------------- Guards + paths
@@ -149,16 +152,22 @@ def test_path_arrow_chain_and_guarded_status():
 def test_guarded_path_needs_a_present_guard():
     with pytest.raises(ValidationError):
         PathTrace(
-            entry_point="e", entry_kind=EntryPointKind.MAIN, steps=[PathStep(symbol="m")],
-            guards=[_guard(GuardStatus.UNKNOWN)], status=PathStatus.GUARDED,
+            entry_point="e",
+            entry_kind=EntryPointKind.MAIN,
+            steps=[PathStep(symbol="m")],
+            guards=[_guard(GuardStatus.UNKNOWN)],
+            status=PathStatus.GUARDED,
         )
 
 
 def test_unguarded_path_must_be_fully_resolved():
     with pytest.raises(ValidationError):
         PathTrace(
-            entry_point="e", entry_kind=EntryPointKind.MAIN, steps=[PathStep(symbol="m")],
-            gaps=["unresolved import org.demo.security.Gate"], status=PathStatus.UNGUARDED,
+            entry_point="e",
+            entry_kind=EntryPointKind.MAIN,
+            steps=[PathStep(symbol="m")],
+            gaps=["unresolved import org.demo.security.Gate"],
+            status=PathStatus.UNGUARDED,
         )
 
 
@@ -173,8 +182,11 @@ def test_matched_rule_needs_evidence():
     with pytest.raises(ValidationError):
         RuleResult(rule_id="R-UPSTREAM-1", family=RuleFamily.UPSTREAM_AUTH, matched=True)
     r = RuleResult(
-        rule_id="R-UPSTREAM-1", family=RuleFamily.UPSTREAM_AUTH, matched=True,
-        evidence=[_evidence()], assumptions=["policy is a Spring bean"],
+        rule_id="R-UPSTREAM-1",
+        family=RuleFamily.UPSTREAM_AUTH,
+        matched=True,
+        evidence=[_evidence()],
+        assumptions=["policy is a Spring bean"],
         contradictions=[_evidence(Stance.CONTRADICTS_FP)],
     )
     assert r.contradictions[0].stance is Stance.CONTRADICTS_FP
@@ -252,8 +264,11 @@ def test_verdict_has_no_final_decision_field():
 
 def _review(**overrides):
     kwargs = dict(
-        finding_id="F-1", action=ReviewAction.ACCEPT, reviewer="analyst.one",
-        recommended_label=VerdictLabel.LIKELY_FALSE_POSITIVE, timestamp=NOW,
+        finding_id="F-1",
+        action=ReviewAction.ACCEPT,
+        reviewer="analyst.one",
+        recommended_label=VerdictLabel.LIKELY_FALSE_POSITIVE,
+        timestamp=NOW,
     )
     kwargs.update(overrides)
     return Review(**kwargs)
@@ -294,11 +309,13 @@ def test_system_can_never_record_a_decision(actor):
 
 
 def test_audit_event_hash_is_deterministic_and_detects_tampering():
-    e = AuditEvent(seq=0, timestamp=NOW, actor="analyst.one", action="REVIEW", finding_id="F-1",
-                   payload={"b": 2, "a": 1}).sealed()
+    e = AuditEvent(
+        seq=0, timestamp=NOW, actor="analyst.one", action="REVIEW", finding_id="F-1", payload={"b": 2, "a": 1}
+    ).sealed()
     assert e.prev_hash == GENESIS_HASH and len(e.hash) == 64 and e.is_intact()
-    same = AuditEvent(seq=0, timestamp=NOW, actor="analyst.one", action="REVIEW", finding_id="F-1",
-                      payload={"a": 1, "b": 2}).sealed()
+    same = AuditEvent(
+        seq=0, timestamp=NOW, actor="analyst.one", action="REVIEW", finding_id="F-1", payload={"a": 1, "b": 2}
+    ).sealed()
     assert same.hash == e.hash  # key order does not matter
     tampered = e.model_copy(update={"payload": {"a": 1, "b": 3}})
     assert not tampered.is_intact()

@@ -1,8 +1,8 @@
 """Plan task 2.3: team-made sample repositories."""
 
 from fixtures import needs_official
-from proofpath.datapaths import REPOS_DIR
-from proofpath.schemas import PROVENANCE, load_snapshot, sample_repo_dirs
+from proofpath.core.datapaths import REPOS_DIR
+from proofpath.core.schemas import PROVENANCE, load_snapshot, sample_repo_dirs
 
 MARKER = "team-created synthetic"
 
@@ -17,8 +17,9 @@ def test_three_sample_repos_with_valid_manifests():
 
 
 def test_every_team_file_is_marked_synthetic():
-    unmarked = [str(p.relative_to(REPOS_DIR)) for p in REPOS_DIR.rglob("*") if p.is_file()
-                and MARKER not in p.read_text()]
+    unmarked = [
+        str(p.relative_to(REPOS_DIR)) for p in REPOS_DIR.rglob("*") if p.is_file() and MARKER not in p.read_text()
+    ]
     assert unmarked == []
 
 

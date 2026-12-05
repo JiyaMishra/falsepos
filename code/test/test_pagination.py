@@ -23,6 +23,6 @@ def test_keyboard_moves_only_over_visible_rows():
 
 
 def test_dashboard_queue_is_not_capped_and_routes_and_lists_are_paged():
-    svc = (Path(__file__).parents[1] / "src/proofpath/service.py").read_text()
+    svc = (Path(__file__).parents[1] / "src/proofpath/app/service.py").read_text()
     assert '!= "reviewed"][:10]' not in svc
     assert 'groups.forEach(rs => paginate(' in JS and "ul.ev" in JS

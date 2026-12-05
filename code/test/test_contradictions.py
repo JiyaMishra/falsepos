@@ -1,14 +1,14 @@
 """Plan task 5.4: every rule checks every one of its disqualifying facts, and contradictions are citable."""
 
-from fixtures import needs_official
 import re
 from pathlib import Path
 
-from proofpath.context import Workspace, load_all_findings
-from proofpath.models import Stance
-from proofpath.rules import run_rules
+from fixtures import needs_official
+from proofpath.analysis.context import Workspace, load_all_findings
+from proofpath.core.models import Stance
+from proofpath.rules.engine import run_rules
 
-SRC = (Path(__file__).parents[1] / "src/proofpath/rule_checks.py").read_text()
+SRC = (Path(__file__).parents[1] / "src/proofpath/rules/checks.py").read_text()
 TESTS = (Path(__file__).parent / "test_rule_checks.py").read_text()
 WS = Workspace()
 

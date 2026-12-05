@@ -1,11 +1,11 @@
 """Plan task 4.2: Java indexer."""
 
-from fixtures import needs_official
 import pytest
 
-import proofpath.javaindex as J
-from proofpath.javaindex import Annotation, index_source, strip_code
-from proofpath.repos import RepoRegistry
+import proofpath.analysis.javaindex as J
+from fixtures import needs_official
+from proofpath.analysis.javaindex import Annotation, index_source, strip_code
+from proofpath.analysis.repos import RepoRegistry
 
 REG = RepoRegistry()
 
@@ -59,7 +59,9 @@ def test_case_006_structure():
     assert svc.parser == "javalang" and "com.example.training.payroll.security.PayrollAccessPolicy" in svc.imports
     summary = next(m for m in svc.types[0].methods if m.name == "summary")
     assert [(c.qualifier, c.name, c.line) for c in summary.calls[:2]] == [
-        ("accessPolicy", "requirePayrollAdmin", 28), ("payrollRepository", "findAllForPeriod", 29)]
+        ("accessPolicy", "requirePayrollAdmin", 28),
+        ("payrollRepository", "findAllForPeriod", 29),
+    ]
     assert {f.name: f.type for f in svc.types[0].fields}["accessPolicy"] == "PayrollAccessPolicy"
 
 
@@ -92,20 +94,23 @@ def test_this_calls_and_method_references():
     assert {("this.repo", "save"), ("this", "b"), ("this", "c"), ("Foo", "bar")} <= calls
 
 
-@pytest.mark.parametrize("args,key,expected", [
-    ('"/x"', "value", ["/x"]),
-    ('value = "/x", produces = "text/csv"', "value", ["/x"]),
-    ('path = {"/a", "/b"}', "value", ["/a", "/b"]),
-    ('name = "f.on", havingValue = "true"', "name", ["f.on"]),
-    ('name = "f.on", havingValue = "true"', "havingValue", ["true"]),
-    ("", "value", []),
-])
+@pytest.mark.parametrize(
+    "args,key,expected",
+    [
+        ('"/x"', "value", ["/x"]),
+        ('value = "/x", produces = "text/csv"', "value", ["/x"]),
+        ('path = {"/a", "/b"}', "value", ["/a", "/b"]),
+        ('name = "f.on", havingValue = "true"', "name", ["f.on"]),
+        ('name = "f.on", havingValue = "true"', "havingValue", ["true"]),
+        ("", "value", []),
+    ],
+)
 def test_annotation_values(args, key, expected):
     assert Annotation("X", args, 1).values(key) == expected
 
 
 def test_strip_code_blanks_comments_and_strings_but_keeps_lines():
-    src = 'int a = 1; // x(\n/* y( */ String s = "z(";\nchar c = \'(\';'
+    src = "int a = 1; // x(\n/* y( */ String s = \"z(\";\nchar c = '(';"
     out = strip_code(src)
     assert out.count("\n") == src.count("\n") and len(out) == len(src)
     assert "x(" not in out and "y(" not in out and "z(" not in out and "'('" not in out

@@ -15,11 +15,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, for layer caching. Every version is pinned.
-COPY code/requirements.txt ./requirements.txt
-RUN pip install -r requirements.txt
+COPY code/requirements.txt code/requirements-dev.txt ./
+# The dev set (pytest, ruff) is included so the test suite can run inside this image, offline.
+RUN pip install -r requirements-dev.txt
 
 # Application source, tests and test config (tests run inside this image, offline).
-COPY code/pytest.ini ./pytest.ini
+COPY code/pyproject.toml ./pyproject.toml
 COPY code/src ./src
 COPY code/test ./test
 COPY code/scripts ./scripts
@@ -36,4 +37,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('APP_PORT','8080'), timeout=2)" || exit 1
 
-CMD ["python", "-m", "proofpath.main"]
+CMD ["python", "-m", "proofpath"]

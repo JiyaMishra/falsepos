@@ -1,0 +1,10 @@
+# Test and lint tools, pinned. Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+certifi==2026.11.20     # MPL-2.0 (httpx)
+httpcore==1.0.9         # BSD-3-Clause (httpx)
+httpx==0.28.1           # BSD-3-Clause (FastAPI TestClient)
+iniconfig==2.3.1        # MIT (pytest)
+packaging==26.4         # Apache-2.0 / BSD (pytest)
+pluggy==1.7.0           # MIT (pytest)
+pytest==8.3.4           # MIT
+ruff==0.17.6            # MIT (linter and formatter)
