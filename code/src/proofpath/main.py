@@ -24,6 +24,15 @@ app = FastAPI(
 app.include_router(router)
 
 
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """Browsers must re-check the page and its scripts, so a new version shows up right away."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Liveness check used by Docker HEALTHCHECK and the submission self-check."""

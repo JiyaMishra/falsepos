@@ -461,9 +461,9 @@ VIEWS.workbench = async main => {
   const rows = await api(`/api/findings?${qs}`);
   const opts = (key, label, values, names = {}) => `<label class="small">${label}<br><select data-f="${key}"><option value="">All</option>${
     [...new Set(values)].filter(Boolean).sort().map(v => `<option value="${esc(v)}" ${p.get(key) === String(v) ? "selected" : ""}>${esc(names[v] || v)}</option>`).join("")}</select></label>`;
-  main.innerHTML = `<h1>Findings</h1><p class="sub">${rows.length} of ${all.length} shown. Sorted by ${term("risk")} unless you choose otherwise. Keys: <kbd>j</kbd>/<kbd>k</kbd> move, <kbd>Enter</kbd> open, <kbd>/</kbd> search.</p>
+  main.innerHTML = `<h1>Findings</h1><p class="sub">${rows.length} of ${all.length} shown. Sorted by ${term("risk")} unless you choose otherwise.</p>
   <div class="card row-flex" id="tour-filters" style="margin-bottom:12px;align-items:flex-end">
-    <label class="small">Search<br><input data-f="q" id="wb-q" value="${esc(p.get("q") || "")}" placeholder="ID, title, file…" style="padding:6px;border:1px solid var(--line);border-radius:8px"></label>
+    <label class="small">Search<br><input data-f="q" id="wb-q" value="${esc(p.get("q") || "")}" placeholder="Search ID, title, file…"></label>
     ${opts("verdict", "Recommendation", Object.keys(VERDICT), Object.fromEntries(Object.entries(VERDICT).map(([k, v]) => [k, v.text])))}
     ${opts("severity", "Severity", all.map(r => r.severity))}
     ${opts("cwe", "Weakness (CWE)", all.map(r => r.cwe))}
@@ -471,7 +471,7 @@ VIEWS.workbench = async main => {
     ${opts("scan_type", "Scan type", all.map(r => r.scan_type))}
     ${opts("review", "Analyst status", ["awaiting review", "needs further review", "reviewed"],
       {"awaiting review": "Sign-off pending", "needs further review": "Further review requested", "reviewed": "Reviewed"})}
-    <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk (severity × uncertainty)"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <button class="ghost" id="wb-clear">Clear filters</button></div>
   ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>${term("CWE")}</th><th>Severity</th><th>Recommendation</th>
     <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Analyst status</th></tr></thead><tbody>
