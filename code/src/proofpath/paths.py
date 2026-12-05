@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from proofpath.callgraph import CodeIndex, EntryPoint, mkey
-from proofpath.guards import annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
+from proofpath.guards import _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
 from proofpath.javaindex import MethodDecl
 from proofpath.models import CodeLocation, GuardStatus, PathStatus, PathStep, PathTrace
 
@@ -126,9 +126,15 @@ def _to_trace(ix: CodeIndex, r: RawPath, cwe: Optional[str], artifacts, profile:
         loc = CodeLocation(file_path=hop.file, start_line=line, end_line=r.target_end if last else line,
                            symbol=hop.qualified)
         steps.append(PathStep(symbol=hop.qualified, location=loc))
-        g, gp = hop_guards(ix, hop, r.target_end if last else line, cwe, is_target=last, gap_limit=line)
+        g, gp = hop_guards(ix, hop, r.target_end if last else line, cwe, is_target=last, gap_limit=line,
+                           next_hop=None if last else r.hops[i + 1])
         guards += [x for x in annotation_guards(ix, hop, cwe) + g if not any(y.name == x.name for y in guards)]
         gaps += gp
+    # Calls on the flagged lines themselves to code that is not in the snapshot (an interface with no
+    # implementation, an external sanitizer): the sink's behaviour is unknown, so the route is not resolved.
+    t = r.hops[-1]
+    sink_gaps = [str(gap) for c, gap in ix.call_gaps.get(mkey(t), []) if r.lines[-1] <= c.line <= r.target_end
+                 and (gap.kind == "NO_IMPLEMENTATION" or _ENCODER_NAME.match(c.name) or _CHECK_NAME.match(c.name))]
     route = route_guards(ix, r.entry, cwe, artifacts, profile)
     guards += route.guards
     gaps += route.gaps
@@ -138,6 +144,9 @@ def _to_trace(ix: CodeIndex, r: RawPath, cwe: Optional[str], artifacts, profile:
         status = PathStatus.UNRESOLVED
         if not gaps:
             gaps = [f"{g.name}: {g.reason}" for g in guards if g.status is GuardStatus.UNKNOWN]
+    elif sink_gaps:
+        status = PathStatus.UNRESOLVED
+        gaps = [f"The flagged code calls code that is not in the snapshot: {g}" for g in sink_gaps]
     else:
         status = PathStatus.UNGUARDED
     if status is PathStatus.GUARDED and not any(g.status is GuardStatus.PRESENT for g in guards):

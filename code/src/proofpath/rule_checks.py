@@ -12,7 +12,8 @@ from typing import Iterable, Optional
 
 from proofpath.artifacts import compare_version, is_test_path, parse_affected, version_tuple
 from proofpath.context import Investigation
-from proofpath.guards import _ENCODER_NAME, relevant_kinds, route_guards
+from proofpath.callgraph import mkey
+from proofpath.guards import _CONST_COLLECTION, _ENCODER_NAME, _LOOKUP, allowlist_in, relevant_kinds, route_guards
 from proofpath.javaindex import MethodDecl
 from proofpath.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
 from proofpath.rules import Builder, check
@@ -248,6 +249,97 @@ def _route_location(inv: Investigation, p) -> CodeLocation:
     return L(s.file_path, s.start_line, symbol=p.steps[0].symbol)
 
 
+_SAFE_TYPES = {"int", "long", "short", "byte", "boolean", "double", "float", "Integer", "Long", "Short", "Boolean",
+               "Double", "Float", "LocalDate", "LocalDateTime", "Instant", "UUID"}
+
+
+def _split_args(text: str) -> list[str]:
+    out, depth, cur = [], 0, ""
+    for ch in text:
+        if ch in "([{<":
+            depth += 1
+        elif ch in ")]}>":
+            if depth == 0:
+                break
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur.strip())
+    return out
+
+
+def _sql_concat_vars(inv: Investigation, t: MethodDecl) -> list[tuple[int, str]]:
+    """(line, variable) for each non-constant identifier joined into SQL text in the flagged method."""
+    consts = {f.name for f in inv.index.type_of(t).fields
+              if f.initializer and re.fullmatch(r'\s*"[^"]*"\s*', f.initializer)}
+    out = []
+    for n, x in lines_of(t):
+        for v in re.findall(r'(?:"\s*\+\s*|\.append\(\s*)([A-Za-z_]\w*)', x) + re.findall(r'([A-Za-z_]\w*)\s*\+\s*"', x):
+            if v not in consts and not v[0].isupper() and (n, v) not in out:
+                out.append((n, v))
+    return out
+
+
+def _is_safe_source(inv: Investigation, m: MethodDecl, line: int, expr: str) -> bool:
+    """The expression is a fixed-list lookup, or a call to a method that maps its input through one."""
+    ix = inv.index
+    consts = {f.name for f in ix.type_of(m).fields if f.initializer and _CONST_COLLECTION.search(f.initializer)}
+    if any(h.group(1) in consts for h in _LOOKUP.finditer(expr)):
+        return True
+    for e in ix.callees.get(mkey(m), []):
+        if e.line == line and re.search(rf"\b{re.escape(e.callee.name)}\s*\(", expr) and allowlist_in(ix, e.callee):
+            return True
+    return False
+
+
+def _value_from_allowlist(inv: Investigation, raw, var: str) -> bool:
+    """Follow `var` back along the route: assignments in each method, then the argument passed by the caller."""
+    ix = inv.index
+    k = len(raw.hops) - 1
+    for _ in range(12):
+        m = raw.hops[k]
+        typ = next((p.type for p in m.params if p.name == var), None) or m.locals.get(var)
+        if typ:
+            base = typ.split("<")[0]
+            if base in _SAFE_TYPES or any(t.kind == "enum" for t in ix.types.get(base, [])):
+                return True
+        assign = None
+        for n, x in lines_of(m):
+            a = re.search(rf"\b{re.escape(var)}\s*=\s*(.+?);", x)
+            if a and "==" not in x[a.start():a.end() + 1]:
+                assign = (n, a.group(1).strip())
+        if assign:
+            if _is_safe_source(inv, m, *assign):
+                return True
+            nxt = re.fullmatch(r"([A-Za-z_]\w*)(?:\.\w+\(\))*", assign[1])
+            if not nxt or nxt.group(1) == var:
+                return False
+            var = nxt.group(1)
+            continue
+        idx = next((i for i, p in enumerate(m.params) if p.name == var), None)
+        if idx is None or k == 0:
+            return False
+        caller, line = raw.hops[k - 1], raw.lines[k - 1]
+        text = " ".join(x for n, x in lines_of(caller) if n >= line)
+        call = re.search(rf"\b{re.escape(m.name)}\s*\(", text)
+        if not call:
+            return False
+        args = _split_args(text[call.end():])
+        if idx >= len(args):
+            return False
+        arg = args[idx]
+        if _is_safe_source(inv, caller, line, arg):
+            return True
+        nxt = re.fullmatch(r"([A-Za-z_]\w*)(?:\.\w+\(\))*", arg)
+        if not nxt:
+            return False
+        var, k = nxt.group(1), k - 1
+    return False
+
+
 @check("FP-SAN-001")
 def allowlist(inv: Investigation, b: Builder) -> None:
     if not need_paths(inv, b):
@@ -272,9 +364,19 @@ def allowlist(inv: Investigation, b: Builder) -> None:
                     b.contradict("raw_value_fallback", L(m.file, hit[0], symbol=m.qualified),
                                  f"{m.qualified} line {hit[0]} falls back to the raw input when it is not in the list: "
                                  f"{hit[1].strip()}", R.CONTROL_INSUFFICIENT, hit[1].strip())
+    t = target(inv)
+    if every and t is not None and first(lines_of(t), SQL_TEXT.pattern, re.I):
+        for raw in inv.paths.raw:
+            for n, var in _sql_concat_vars(inv, t):
+                if not _value_from_allowlist(inv, raw, var):
+                    b.contradict("concatenated_value_not_allowlisted", L(t.file, n, symbol=t.qualified),
+                                 f"Line {n} joins {var} into the SQL text, and {var} does not come from the fixed-list "
+                                 f"lookup on route {raw.entry.label}; the allowlist protects a different value.",
+                                 R.CONTROL_MISSING, var)
+                    break
 
 
-SQL = re.compile(r'"[^"]*\b(SELECT|INSERT|UPDATE|DELETE|MERGE)\b[^"]*"', re.I)
+SQL = SQL_TEXT = re.compile(r'"[^"]*\b(SELECT|INSERT|UPDATE|DELETE|MERGE)\b[^"]*"', re.I)
 
 
 @check("FP-SAN-002")
@@ -348,6 +450,83 @@ def path_containment(inv: Investigation, b: Builder) -> None:
                      R.CONTROL_INSUFFICIENT, late[1].strip())
 
 
+def _encoder_rooted(expr: str) -> bool:
+    """The expression's outermost value is produced by an encoder call (later string edits allowed)."""
+    m = re.match(r"\s*(?:[A-Za-z_][\w]*\s*\.\s*)*(\w+)\s*\(", expr)
+    return bool(m) and bool(_ENCODER_NAME.match(m.group(1)))
+
+
+def _safe_html_value(inv: Investigation, m: MethodDecl, expr: str, depth: int = 1) -> bool:
+    """`expr`, evaluated in `m`, is encoded text, a formatted date or number, or a local holding one."""
+    expr = expr.strip()
+    if _encoder_rooted(expr):
+        return True
+    fmt = re.match(r"([A-Za-z_]\w*)\s*\.\s*format\(", expr)
+    if fmt:
+        ty = next((f.type for f in inv.index.type_of(m).fields if f.name == fmt.group(1)), "") or m.locals.get(fmt.group(1), "")
+        if re.search(r"DateTimeFormatter|NumberFormat|DecimalFormat", ty or ""):
+            return True
+    if re.fullmatch(r"[A-Za-z_]\w*", expr):
+        a = None
+        for _, x in lines_of(m):
+            hit = re.search(rf"\b{re.escape(expr)}\s*=\s*(.+?);", x)
+            if hit and "==" not in hit.group(0):
+                a = hit.group(1)
+        return a is not None and depth > 0 and _safe_html_value(inv, m, a, depth - 1)
+    call = re.match(r"\s*(?:[A-Za-z_]\w*\s*\.\s*)*(\w+)\s*\(", expr)
+    if call and depth > 0:  # a helper whose every return is encoded text
+        for callee in inv.index.callees.get(mkey(m), []):
+            if callee.callee.name == call.group(1):
+                rets = re.findall(r"\breturn\s+(.+?);", callee.callee.body)
+                if rets and all(_safe_html_value(inv, callee.callee, r, depth - 1) for r in rets):
+                    return True
+    return False
+
+
+def encoded_upstream(inv: Investigation, t: MethodDecl, expr: str) -> bool:
+    """HIST-004 shape: the value was encoded before it reached the HTML-writing method.
+
+    * a parameter: on every route, the caller passes encoded text (directly or from a helper that returns it);
+    * a field of a view object (`view.field()`): every place that builds that type passes encoded text,
+      a formatted date or a number for that field.
+    """
+    ix = inv.index
+    parts = expr.split(".")
+    if len(parts) == 1:
+        idx = next((i for i, p in enumerate(t.params) if p.name == expr), None)
+        raws = inv.paths.raw if inv.paths else []
+        if idx is None or not raws:
+            return False
+        for raw in raws:
+            if len(raw.hops) < 2:
+                return False
+            caller, line = raw.hops[-2], raw.lines[-2]
+            text = " ".join(x for n, x in lines_of(caller) if n >= line)
+            call = re.search(rf"\b{re.escape(t.name)}\s*\(", text)
+            args = _split_args(text[call.end():]) if call else []
+            if idx >= len(args) or not _safe_html_value(inv, caller, args[idx]):
+                return False
+        return True
+    if len(parts) != 2:
+        return False
+    var, comp = parts
+    ty = (t.locals.get(var) or next((p.type for p in t.params if p.name == var), None) or "").split("<")[0]
+    decl = type_decl(inv, ty) if ty else None
+    if decl is None:
+        return False
+    names = [f.name for f in decl.fields] if decl.kind == "record" else []
+    if comp not in names:
+        return False
+    pos, builds = names.index(comp), 0
+    for m in ix.methods():
+        for hit in re.finditer(rf"\bnew\s+{re.escape(decl.name)}\s*\(", m.body):
+            args = _split_args(m.body[hit.end():])
+            if len(args) != len(names) or not _safe_html_value(inv, m, args[pos]):
+                return False
+            builds += 1
+    return builds > 0
+
+
 @check("FP-SAN-004")
 def html_encoding(inv: Investigation, b: Builder) -> None:
     t = target(inv)
@@ -377,7 +556,8 @@ def html_encoding(inv: Investigation, b: Builder) -> None:
             decl = type_decl(inv, ty.split("<")[0])
             ty = next((f.type for f in decl.fields if f.name == parts[1]), None) if decl else None
         return bool(ty) and len(parts) <= 2 and ty in NUMERIC
-    raw = [(n, e) for n, e in inserted if not encoded(e) and not numeric(e)]
+    raw = [(n, e) for n, e in inserted if not encoded(e) and not numeric(e)
+           and not encoded_upstream(inv, t, e.rstrip("("))]
     b.require("encoder_on_every_field", bool(inserted) and not raw, L(t.file, inserted[0][0] if inserted else inv.start,
               symbol=t.qualified), f"Every value written into the HTML ({', '.join(e for _, e in inserted[:4])}) passes "
               f"through an encoder first." if inserted and not raw else
@@ -444,15 +624,20 @@ def upload_handling(inv: Investigation, b: Builder) -> None:
         b.need("The method that stores the upload.")
         return
     scope = [x for _, p in route_pairs(inv) for s in p.steps for x in inv.index.find_method(s.symbol)] or [t]
+    # Checks done by helpers the route calls (an upload policy, a type sniffer) count too.
+    helpers = list(scope)
+    for _ in range(2):
+        helpers += [e.callee for m in list(helpers) for e in inv.index.callees.get(mkey(m), []) if e.callee not in helpers]
     body = [(m, n, x) for m in scope for n, x in lines_of(m)]
-    def find(rx):
-        return next(((m, n, x) for m, n, x in body if re.search(rx, x)), None)
+    wide = [(m, n, x) for m in helpers for n, x in lines_of(m)]
+    def find(rx, where=None):
+        return next(((m, n, x) for m, n, x in (where or body) if re.search(rx, x)), None)
     ct = find(r"getContentType\(\)|probeContentType|\bdetect\w*\(|sniff\w*\(|magic|MediaType\.\w+\.equals|"
-              r"ALLOWED_TYPES|0x89|\bPNG\b")
+              r"ALLOWED_TYPES|0x89|\bPNG\b", wide)
     b.require("content_type_check", bool(ct), L(ct[0].file, ct[1], symbol=ct[0].qualified) if ct else None,
               f"The file type is checked at {ct[0].qualified} line {ct[1]}." if ct else "No file type check found.",
               R.CONTROL_PRESENT, ct[2].strip() if ct else "")
-    gen = find(r"UUID\.randomUUID|SecureRandom|generateName|randomAlphanumeric")
+    gen = find(r"UUID\.randomUUID|SecureRandom|generateName|randomAlphanumeric", wide)
     b.require("server_generated_name", bool(gen), L(gen[0].file, gen[1], symbol=gen[0].qualified) if gen else None,
               f"The stored name is generated by the server at {gen[0].qualified} line {gen[1]}." if gen else
               "No server-generated file name found.", R.CONTROL_PRESENT, gen[2].strip() if gen else "")

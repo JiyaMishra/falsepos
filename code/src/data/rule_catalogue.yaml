@@ -98,6 +98,8 @@ rules:
         description: The lookup returns the caller's input when no key matches.
       - id: path_without_allowlist
         description: At least one path reaches the sink without going through the allowlist.
+      - id: concatenated_value_not_allowlisted
+        description: A value joined into the SQL text is not the output of the allowlist lookup (the allowlist checks a different value).
     assumptions:
       - The allowlist collection is not modified at runtime.
     weights: {support: 30, contradiction: 30}
