@@ -42,14 +42,72 @@ function badge(v) {
 const sev = s => `<span class="pill sev-${esc(s)}">${esc((s || "").toLowerCase())}</span>`;
 
 /* ---------------------------------------------------------------- API helper, errors, toasts */
+const REQUEST_ACTIONS = [
+  [/^\/api\/code\/policy$/, "check the source folder"],
+  [/^\/api\/code$/, "upload the source folder"],
+  [/^\/api\/upload$/, "import the scan results"],
+  [/^\/api\/local\/add$/, "read the source folder"],
+  [/^\/api\/demo$/, "load the demo data"],
+  [/^\/api\/analyse$/, "start the analysis"],
+  [/^\/api\/analyse\//, "check the analysis progress"],
+  [/^\/api\/findings\/[^/]+\/review$/, "save the review decision"],
+  [/^\/api\/findings\/[^/]+\/code$/, "open the cited code"],
+  [/^\/api\/findings\/[^/]+\/whatif/, "run the what-if preview"],
+  [/^\/api\/findings\/[^/]+$/, "open the finding"],
+  [/^\/api\/audit/, "load the audit trail"],
+];
+
+function requestError(path, status, detail) {
+  const route = path.split("?")[0];
+  const action = REQUEST_ACTIONS.find(([match]) => match.test(route))?.[1] || "complete this request";
+  const help = {
+    403: "Use an option available in this instance of ProofPath.",
+    404: "Refresh the page and choose an item from the current list.",
+    409: "Choose a different name or use Replace existing source to update this snapshot.",
+    413: route === "/api/upload" ? "Export fewer findings per file and upload the files separately." : "Choose a smaller folder or exclude large files and try again.",
+    422: "Check the information you entered and try again.",
+    429: "Wait a moment before trying again.",
+  };
+  let reason, next;
+  if (status === 0) {
+    reason = "The browser lost its connection to the app.";
+    next = "Check that ProofPath is running, then try again.";
+  } else if (status >= 500) {
+    const beforeUpload = route === "/api/code/policy" ? " before any files were sent" : "";
+    reason = `The app hit an internal error${beforeUpload} (HTTP ${status}).`;
+    next = "Try again. If it keeps happening, share this message with whoever runs ProofPath.";
+  } else if (status < 400) {
+    reason = "The app returned a response the page could not read.";
+    next = "Refresh the page and try again.";
+  } else {
+    const fields = Array.isArray(detail) ? detail.map(issue => {
+      const field = Array.isArray(issue.loc) ? issue.loc.slice(1).join(" ").replaceAll("_", " ") : "";
+      if (field && issue.type === "missing") return `The ${field} field is required.`;
+      return issue.msg?.replace(/^Value error, /i, "");
+    }).filter(Boolean) : [];
+    reason = (typeof detail === "string" && detail.trim()) || fields.join(" ") || {
+      403: "This action is restricted.",
+      404: "The requested item could not be found.",
+      409: "The request conflicts with data already loaded.",
+      413: "The upload exceeds the size limit.",
+      429: "The app received too many requests.",
+    }[status] || "The app rejected the request.";
+    next = help[status] || (route === "/api/upload"
+      ? "Correct the scanner export, then upload it again."
+      : "Check your selection and try again.");
+  }
+  return Object.assign(new Error(`ProofPath couldn’t ${action}. ${reason} ${next}`), {status});
+}
+
 async function api(path, opts = {}) {
   const init = {...opts, headers: {"Content-Type": "application/json", ...(opts.headers || {})}};
   if (opts.body && typeof opts.body !== "string") init.body = JSON.stringify(opts.body);
   let res;
-  try { res = await fetch(path, init); } catch (e) { throw new Error("Cannot reach the ProofPath server. Is it still running?"); }
+  try { res = await fetch(path, init); } catch { throw requestError(path, 0); }
   const type = res.headers.get("content-type") || "";
-  const data = type.includes("json") ? await res.json() : await res.text();
-  if (!res.ok) { const err = new Error((data && data.detail) ? (Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail) : `Request failed (${res.status})`); err.status = res.status; throw err; }
+  let data;
+  try { if (type.includes("json")) data = await res.json(); } catch { /* Use the request status when the body is unreadable. */ }
+  if (!res.ok || data === undefined) throw requestError(path, res.status, data?.detail);
   return data;
 }
 function toast(msg) {
@@ -59,7 +117,7 @@ function toast(msg) {
 }
 function showError(msg, retry) {
   const b = $("#banner");
-  b.innerHTML = `<strong>Something went wrong.</strong> <span>${esc(msg)}</span>` +
+  b.innerHTML = `<span>${esc(msg)}</span>` +
     (retry ? ` <button id="retry">Try again</button>` : "") + ` <button class="ghost" id="dismiss" aria-label="Dismiss">✕</button>`;
   b.hidden = false;
   if (retry) $("#retry").onclick = () => { b.hidden = true; retry(); };
@@ -107,7 +165,10 @@ async function runAnalysis(ids) {
       job = await api(`/api/analyse/${job.job_id}`);
     }
     closeModal();
-    if (job.status === "failed") throw new Error(job.error);
+    if (job.status === "failed") {
+      const finding = job.current ? ` on finding ${job.current}` : "";
+      throw new Error(`Analysis stopped${finding} after completing ${job.done} of ${job.total} findings. Try the analysis again. If it stops on the same finding, share its ID with whoever runs ProofPath.`);
+    }
     toast(`Analysed ${job.total} finding(s).`);
   } catch (e) { closeModal(); showError(e.message, () => runAnalysis(ids)); throw e; }
 }
@@ -139,7 +200,6 @@ async function loadDemo() {
 /* ---------------------------------------------------------------- plain-language tip bar (what to do on this page) */
 function setHint(html) { const h = $("#hint"); if (!html) { h.hidden = true; h.innerHTML = ""; return; } h.innerHTML = `<b>Tip:</b> ${html}`; h.hidden = false; }
 const HINTS = {
-  check: "Pick the findings file and the source code zip, then press the button. You will see the result right here.",
   workbench: "This is your to-do list, most urgent first. <b>Click any row</b> to open it. Use the filters to narrow the list.",
   finding: "Read the coloured box first (the answer and why). Then check the evidence. Then record <b>your decision</b> at the bottom.",
   apps: "Type or pick an application ID to see what is known about it. Missing facts make every verdict for that app less certain.",
@@ -212,7 +272,11 @@ async function route() {
   const main = $("#view");
   main.innerHTML = loading();
   try { await VIEWS[view](main, decodeURIComponent(arg || "")); applyPagination(main); }
-  catch (e) { main.innerHTML = `<div class="card empty"><div class="big">This page could not load</div><p class="sub">${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = route; }
+  catch (e) {
+    const message = e instanceof TypeError ? "Something interrupted this page while it was opening. Refresh the page or try again." : e.message;
+    main.innerHTML = `<div class="card empty"><div class="big">This page could not load</div><p class="sub">${esc(message)}</p><button id="again">Try again</button></div>`;
+    $("#again").onclick = route;
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -295,6 +359,15 @@ function openScanUpload() {
   $("#pick-scan-files").focus();
 }
 
+function b64(buf) { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+
+function uploadErrorText(error) {
+  if (["NotReadableError", "NotFoundError", "SecurityError"].includes(error.name)) {
+    return "The browser could not read a selected file. Check that it is accessible on this computer, then select it again.";
+  }
+  return error.message;
+}
+
 async function previewSource(files) {
   if (!files.length) return;
   const uploadStatus = $("#upload-status");
@@ -314,7 +387,11 @@ async function previewSource(files) {
     let replacingName, archive;
     send.onclick = async () => {
       const name = nameField.value.trim();
-      if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(name)) { status.textContent = "Use 1–80 letters, numbers, dots, dashes or underscores."; return; }
+      if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(name)) {
+        status.textContent = "The repository name must be 1–80 characters. Use letters, numbers, dots, dashes or underscores instead of spaces.";
+        nameField.focus();
+        return;
+      }
       send.disabled = true;
       status.textContent = "Uploading source…";
       try {
@@ -330,14 +407,15 @@ async function previewSource(files) {
         if ($("#up-rescan")) $("#up-rescan").onclick = async () => { closeModal(); await runAnalysis(n.rescanIds); location.hash = "#/workbench"; route(); };
         $("#source-scans").focus();
       } catch (error) {
-        status.textContent = error.message;
+        status.textContent = uploadErrorText(error);
         if (error.status === 409) { replacingName = name; send.textContent = "Replace existing source"; }
       } finally { send.disabled = false; }
     };
     nameField.oninput = () => { send.textContent = "Upload source"; replacingName = undefined; };
   } catch (error) {
-    if (uploadStatus?.isConnected) uploadStatus.textContent = error.message;
-    else showError(error.message);
+    const message = uploadErrorText(error);
+    if (uploadStatus?.isConnected) uploadStatus.textContent = message;
+    else showError(message);
   }
 }
 
@@ -353,7 +431,7 @@ async function uploadScans(files) {
     .filter(file => /\.(json|csv)$/i.test(file.name))
     .map(file => ({file, path: file.webkitRelativePath || file.name}));
   if (!exports.length) {
-    const message = "Select at least one JSON or CSV scanner export.";
+    const message = "No JSON or CSV scan results were found. Choose an export file or a folder that contains one.";
     const status = $("#scan-status");
     if (status) status.textContent = message;
     else showError(message, openScanUpload);
@@ -371,16 +449,25 @@ async function uploadScans(files) {
       const notice = PPP.uploadNotice(result);
       for (const id of [...result.finding_ids, ...notice.rescanIds]) ids.add(id);
       for (const issue of [...result.errors, ...notice.warnings]) issues.push(`${path}: ${issue}`);
+      if (!result.finding_ids.length && !result.errors.length) {
+        issues.push(`${path} contained no findings. Check that the scanner included findings in this export.`);
+      }
       if (result.duplicates.length) issues.push(`${path}: ${result.duplicates.length} possible duplicate(s).`);
-    } catch (error) { issues.push(`${path}: ${error.message}`); }
+    } catch (error) { issues.push(`${path}: ${uploadErrorText(error)}`); }
   }
-  modal(`<h2>Scan results uploaded</h2><p>${loaded} finding(s) loaded from ${exports.length} selected export(s).</p>
+  const title = loaded ? "Scan results uploaded" : "No new findings imported";
+  const summary = loaded
+    ? `${loaded} finding(s) loaded from ${exports.length} selected export(s).`
+    : "Review the notes below, then select corrected exports.";
+  modal(`<h2>${title}</h2><p>${summary}</p>
     ${issues.length ? `<p>${issues.length} upload note(s)</p><ul class="small">${issues.slice(0, 30).map(item => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
     <div class="row-flex"><button class="primary" id="up-an" ${ids.size ? "" : "disabled"}>Analyse now</button>
-      <button id="up-close">Close</button></div>`);
+      ${issues.length ? '<button id="up-pick-again">Select exports again</button>' : ""}<button id="up-close">Close</button></div>`);
   $("#up-close").onclick = () => { closeModal(); route(); };
   $("#up-an").onclick = () => analyseUploaded([...ids]);
-  $(ids.size ? "#up-an" : "#up-close").focus();
+  const retry = $("#up-pick-again");
+  if (retry) retry.onclick = openScanUpload;
+  (ids.size ? $("#up-an") : retry || $("#up-close")).focus();
 }
 
 $("#source-folder").onchange = e => { previewSource([...e.target.files]); e.target.value = ""; };
@@ -440,54 +527,6 @@ VIEWS.apps = async (main, appId) => {
 };
 
 
-/* ---------------------------------------------------------------- Check my code: upload both files, one button, see the result */
-VIEWS.check = async main => {
-  main.innerHTML = `<h1>Check my code</h1><p class="sub">Three steps: pick the scanner findings, pick the source code, press the button. ProofPath loads both, checks only those findings against that code, and shows what it found. Nothing is closed for you.</p>
-    <section class="card" id="ck-card"><ol class="small" style="margin:0 0 12px 18px"><li>The <b>findings file</b> from your code scanner (.json or .csv).</li><li>A <b>zip of the source code</b> the scanner checked (one repository).</li><li>Press <b>Upload and check</b>.</li></ol>
-      <div class="row-flex" style="align-items:flex-end"><label class="small">1. Findings file<br><input type="file" id="ck-find" accept=".json,.csv"></label>
-        <label class="small">2. Source code zip<br><input type="file" id="ck-zip" accept=".zip"></label>
-        <button class="primary" id="ck-go">3. Upload and check</button></div>
-      <p class="small" id="ck-msg" role="status"></p></section><div id="ck-out"></div>`;
-  const step = (t) => { $("#ck-msg").textContent = t; };
-  $("#ck-go").onclick = async () => {
-    const ff = $("#ck-find").files[0], zf = $("#ck-zip").files[0], out = $("#ck-out"); out.innerHTML = "";
-    if (!ff || !zf) { step("Pick both files first: the findings file and the source code zip."); return; }
-    if (!/\.(json|csv)$/i.test(ff.name)) { step(`"${ff.name}" is not a .json or .csv file.`); return; }
-    $("#ck-go").disabled = true;
-    try {
-      step("Step 1 of 3: loading the findings…");
-      const up = await api("/api/upload", {method: "POST", body: {filename: ff.name, content: await ff.text()}});
-      if (!up.finding_ids.length) throw new Error(`No readable findings in ${ff.name}. ${up.errors.slice(0, 3).join(" ")}`);
-      const repos = up.repositories;
-      let name = zf.name.replace(/\.zip$/i, "");
-      if (!repos.includes(name)) {
-        if (repos.length === 1) name = repos[0];
-        else throw new Error(`The zip is named "${name}" but the findings point to: ${repos.join(", ") || "no repository"}. Rename the zip to match one of them.`);
-      }
-      step(`Step 2 of 3: loading the code for ${name}…`);
-      const code = await api("/api/code", {method: "POST", body: {name, content_base64: b64(await zf.arrayBuffer()), replace: true}});
-      step(`Step 3 of 3: checking ${up.finding_ids.length} finding(s) against ${code.files} files…`);
-      await runAnalysis(up.finding_ids);
-      step("");
-      const rows = (await api("/api/findings")).filter(r => up.finding_ids.includes(r.finding_id));
-      const by = k => rows.filter(r => r.verdict === k).length;
-      const waiting = rows.filter(r => r.snapshot_id !== name);
-      out.innerHTML = `<section class="card" style="margin-top:14px"><h2>Result</h2>
-        <p>Checked <b>${rows.length}</b> finding(s) against <b>${esc(name)}</b> (${code.files} files, ${code.java_files} Java).${up.errors.length ? ` <span class="small">${up.errors.length} note(s): ${esc(up.errors.slice(0, 2).join("; "))}</span>` : ""}</p>
-        <div class="row-flex">${["LIKELY_VALID", "NEEDS_MANUAL_REVIEW", "LIKELY_FALSE_POSITIVE"].map(k => `${badge(k)} <b>${by(k)}</b>`).join(" &nbsp; ")}</div>
-        ${waiting.length ? `<p class="small">${waiting.length} finding(s) point to a different repository name and were not matched with this code: ${esc(waiting.map(w => w.finding_id).join(", "))}.</p>` : ""}
-        <table class="t small" style="margin-top:10px"><thead><tr><th>Finding</th><th>Severity</th><th>Where</th><th>Answer</th><th>False-positive confidence</th><th>Evidence quality</th></tr></thead><tbody>
-        ${rows.sort((x, y) => ({LIKELY_VALID: 0, NEEDS_MANUAL_REVIEW: 1, LIKELY_FALSE_POSITIVE: 2}[x.verdict] - {LIKELY_VALID: 0, NEEDS_MANUAL_REVIEW: 1, LIKELY_FALSE_POSITIVE: 2}[y.verdict]) || x.finding_id.localeCompare(y.finding_id)).map(r =>
-          `<tr><td><a href="#/finding/${encodeURIComponent(r.finding_id)}"><b>${esc(r.finding_id)}</b></a><br><span class="muted">${esc(r.title || "")}</span></td><td>${esc(r.severity)}</td><td><code>${esc(r.location)}</code></td><td>${badge(r.verdict)}</td><td>${r.fp_confidence == null ? "-" : Math.round(r.fp_confidence)}</td><td>${r.reference == null ? "-" : Math.round(r.reference)}</td></tr>`).join("")}
-        </tbody></table>
-        <div class="row-flex" style="margin-top:12px"><a class="btn" href="#/workbench">Review these now</a><span class="small muted">Open a row to see the evidence and record your decision. Reports are on each finding page.</span></div></section>`;
-      applyPagination(out);
-      toast(`Checked ${rows.length} finding(s).`);
-    } catch (e) { step(""); showError(e.message); }
-    finally { $("#ck-go").disabled = false; }
-  };
-};
-
 /* ---------------------------------------------------------------- 8.2 repository selection (F3) */
 async function localFolderCard() {
   let st; try { st = await api("/api/local"); } catch (e) { return ""; }
@@ -502,36 +541,6 @@ async function localFolderCard() {
       <button class="primary" id="lc-add">Add folder</button></div>
     <p class="small" id="lc-msg" role="status"></p>
     ${st.folders.length ? `<h3>Added from this computer</h3><ul class="small">${st.folders.map(f => `<li><b>${esc(f.snapshot_id)}</b>: ${f.files} files (${f.java_files} Java)${f.commit ? `, commit ${esc(f.commit.slice(0, 8))}` : ", commit unknown"}${f.branch ? ` on ${esc(f.branch)}` : ""}. Skipped ${f.skipped.secret_like} secret-like, ${f.skipped.too_large} too large.</li>`).join("")}</ul>` : ""}</section>`;
-}
-function uploadCodeCard() {
-  return `<section class="card" id="zip-card" style="margin-bottom:14px"><h2>Upload code as a zip</h2>
-    <p class="small muted">Zip one repository and pick it here. It is read in memory only: never saved, never run. Secret-looking files (.env, keys) and build folders are skipped. Limit 30 MB.</p>
-    <div class="row-flex" style="align-items:flex-end"><label class="small">Zip file<br><input type="file" id="zc-file" accept=".zip"></label>
-      <label class="small">Repository name in the findings<br><input id="zc-name" style="padding:6px;border:1px solid var(--line);border-radius:8px" placeholder="same as repository_name"></label>
-      <button class="primary" id="zc-go">Upload code</button></div>
-    <p class="small" id="zc-msg" role="status"></p><div id="zc-prompt"></div></section>`;
-}
-function b64(buf) { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
-function wireUploadCard() {
-  const card = $("#zip-card"); if (!card) return;
-  $("#zc-file").onchange = () => { const f = $("#zc-file").files[0]; if (f && !$("#zc-name").value) $("#zc-name").value = f.name.replace(/\.zip$/i, ""); };
-  const send = async replace => {
-    const f = $("#zc-file").files[0], msg = $("#zc-msg"); if (!f) { msg.textContent = "Choose a zip file first."; return; }
-    msg.textContent = "Uploading…"; $("#zc-prompt").innerHTML = "";
-    try {
-      const r = await api("/api/code", {method: "POST", body: JSON.stringify({name: $("#zc-name").value.trim(), content_base64: b64(await f.arrayBuffer()), replace})});
-      const n = PPP.uploadNotice(r);
-      msg.textContent = `Loaded ${r.snapshot_id}: ${r.files} files (${r.java_files} Java).${r.replaced ? " Replaced the earlier copy." : ""}`;
-      $("#zc-prompt").innerHTML = `<p>${esc(r.prompt)}</p><div class="row-flex">${n.showPrompt ? `<button class="primary" id="zc-rescan">Re-scan ${n.rescanIds.length} finding(s)</button>` : ""}<button id="zc-notnow">Not now</button></div>`;
-      if ($("#zc-rescan")) $("#zc-rescan").onclick = async () => { await runAnalysis(n.rescanIds); route(); };
-      $("#zc-notnow").onclick = () => route();
-    } catch (e) {
-      if (e.status === 409) { msg.textContent = e.message; $("#zc-prompt").innerHTML = `<div class="row-flex"><button id="zc-replace">Replace</button><button id="zc-cancel">Cancel</button></div>`;
-        $("#zc-replace").onclick = () => send(true); $("#zc-cancel").onclick = () => { $("#zc-prompt").innerHTML = ""; msg.textContent = ""; }; }
-      else msg.textContent = e.message;
-    }
-  };
-  $("#zc-go").onclick = () => send(false);
 }
 function wireLocalCard() {
   const card = $("#local-card"); if (!card) return;
@@ -551,10 +560,11 @@ function wireLocalCard() {
 VIEWS.repos = async main => {
   const [repos, rows, localCard] = await Promise.all([api("/api/repos"), api("/api/findings"), localFolderCard()]);
   main.innerHTML = `<h1>Code snapshots</h1><p class="sub">Each ${term("snapshot")} is a local, read-only copy of a repository at the scanned commit. Nothing is downloaded; nothing is changed. Pick the ones to analyse.</p>
-    <div class="card"><table class="t"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Snapshot</th><th>Source</th><th>Files</th><th>Commit / branch</th><th>Findings loaded</th></tr></thead><tbody>
-    ${repos.map(r => `<tr><td><input type="checkbox" class="pick" value="${esc(r.snapshot_id)}" ${r.findings ? "" : "disabled"} aria-label="Select ${esc(r.snapshot_id)}"></td><td><b>${esc(r.snapshot_id)}</b></td><td><span class="pill">${esc(r.kind)}</span></td><td>${r.files} (${r.java_files} Java)</td><td class="small"><code>${esc((r.commit || "").slice(0, 10) || "-")}</code> ${esc(r.branch || "")}</td><td>${r.findings}</td></tr>`).join("")}
+    <div class="card" id="snapshot-list"><table class="t"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Snapshot</th><th>Source</th><th>Files</th><th>Commit / branch</th><th>Findings loaded</th></tr></thead><tbody>
+    ${repos.map(r => `<tr><td><input type="checkbox" class="pick" value="${esc(r.snapshot_id)}" ${r.findings ? "" : "disabled"} aria-label="Select ${esc(r.snapshot_id)}"></td><td><b>${esc(r.snapshot_id)}</b></td><td><span class="pill">${esc(r.kind === "uploaded zip" ? "Uploaded source" : r.kind)}</span></td><td>${r.files} (${r.java_files} Java)</td><td class="small"><code>${esc((r.commit || "").slice(0, 10) || "-")}</code> ${esc(r.branch || "")}</td><td>${r.findings}</td></tr>`).join("")}
     </tbody></table><div class="row-flex" style="margin-top:10px"><button class="primary" id="an-sel" disabled>Analyse selected</button><span class="small muted" id="sel-n">Nothing selected.</span></div></div>`;
-  main.insertAdjacentHTML("afterbegin", localCard + uploadCodeCard()); wireLocalCard(); wireUploadCard();
+  main.insertAdjacentHTML("afterbegin", localCard);
+  wireLocalCard();
   const picks = () => $$(".pick:checked").map(x => x.value);
   const update = () => { const n = picks().length; $("#an-sel").disabled = !n; $("#sel-n").textContent = n ? `${n} snapshot(s) selected` : "Nothing selected."; };
   $$(".pick").forEach(x => { x.onchange = update; });
@@ -571,10 +581,12 @@ const INVESTIGATION_STATUS = {
   "not started": "Not started", "in progress": "In progress", "awaiting review": "Awaiting review",
   "needs further review": "Further review requested", reviewed: "Reviewed",
 };
-function findingAnalysisButton(row) {
+function findingAnalysisButton(row, stale = false) {
   const label = row.verdict ? "Re-analyse" : "Analyse";
-  return `<button class="small" data-analyse-finding="${esc(row.finding_id)}" aria-label="${label} ${esc(row.finding_id)}"
-    ${row.investigation_status === "in progress" ? "disabled" : ""}>${label}</button>`;
+  const classes = row.verdict ? "analysis-action ghost small" : "small";
+  const icon = row.verdict ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 11.5-2L20 9M4 15l2.9 3A7 7 0 0 0 18.4 16"/></svg>' : "";
+  return `<button ${stale ? 'id="rescan-one" ' : ""}class="${classes}" data-analyse-finding="${esc(row.finding_id)}"
+    aria-label="${label} ${esc(row.finding_id)}" ${row.investigation_status === "in progress" ? "disabled" : ""}>${icon}${label}</button>`;
 }
 let wbSel = 0;
 VIEWS.workbench = async main => {
@@ -696,10 +708,11 @@ VIEWS.finding = async (main, fid) => {
   catch (e) { main.innerHTML = `<div class="card empty"><div class="big">Finding ${esc(fid)} is not loaded</div><p class="sub">${esc(e.message)}</p><a href="#/workbench">Back to findings</a></div>`; return; }
   current = d;
   const f = d.finding, v = d.verdict;
+  const stale = Boolean(v && PPP.staleInfo(d).stale);
   const header = `<div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
-    ${v ? staleTagsHtml(d, f.finding_id) : ""}
+    ${stale ? '<span class="pill stale">Code changed since analysis</span>' : ""}
     <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div>
-    ${findingAnalysisButton(d.row)}</div>`;
+    ${findingAnalysisButton(d.row, stale)}</div>`;
   const back = '<p class="small"><a href="#/workbench">← All findings</a></p>';
   if (!v) {
     main.innerHTML = `${back}${header}<p role="status">${INVESTIGATION_STATUS[d.row.investigation_status]}</p>${scannerEvidence(d)}`;
@@ -903,10 +916,11 @@ SECTIONS.push([30, d => {
       toast("Decision recorded in the audit trail."); route();
     } catch (e) { $("#rv-msg").innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; }
   };
+  const auditOut = $("#rv-audit"), auditChain = $("#rv-chain");
   try {
     const [events, chain] = await Promise.all([api(`/api/audit?finding_id=${encodeURIComponent(fid)}`), api("/api/audit/verify")]);
-    $("#rv-audit").innerHTML = auditList(events); $("#rv-chain").innerHTML = chainBadge(chain);
-  } catch (e) { $("#rv-audit").innerHTML = `<p class="small">${esc(e.message)}</p>`; }
+    auditOut.innerHTML = auditList(events); auditChain.innerHTML = chainBadge(chain);
+  } catch (e) { auditOut.innerHTML = `<p class="small">${esc(e.message)}</p>`; }
 }]);
 function changeConditionsHtml(v) {
   const items = PPP.changeConditions(v);
@@ -920,10 +934,6 @@ function lookAlikesHtml(v) {
   const items = PPP.lookAlikes(v);
   if (!items.length) return "";
   return `<div class="lookalikes" id="pp-lookalikes"><h3>Look-alike past cases</h3><ul>${items.map(a => `<li>${esc(a.text)}${a.here ? ` <span class="small muted">(here: ${esc(a.here)})</span>` : ""}</li>`).join("")}</ul></div>`;
-}
-function staleTagsHtml(d, fid) {
-  const s = PPP.staleInfo(d);
-  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-analyse-finding="${esc(fid)}">Re-scan</button>` : "";
 }
 function findingKeys(e) {
   const k = e.key.toLowerCase();
@@ -1039,14 +1049,14 @@ function demoSteps(rows) {
     {title: `13. Needs review (${nmr.finding_id})`, text: "Key facts are missing, so ProofPath will not guess. It names what is missing and what would change the answer.", at: "#tour-flip", go: `#/finding/${nmr.finding_id}`});
   S.push(
     {title: "14. Applications", text: "Each application has facts such as owner and internet exposure. Missing facts make verdicts less certain, and this page shows which are missing.", at: "#view", go: "#/apps"},
-    {title: "15. Code snapshots", text: "These are the code copies that get checked. Upload a zip of your source here, or add a folder from your computer in the desktop app.", at: "#zip-card", go: "#/repos"},
-    {title: "16. Check my code", text: "The quick path for your own data: pick the findings file and the source zip, press one button, and see the result table.", at: "#ck-card", go: "#/check"});
+    {title: "15. Code snapshots", text: "Select the snapshots you want to analyse.", at: "#snapshot-list", go: "#/repos"},
+    {title: "16. Upload your data", text: "Use Upload to select a source folder and import JSON or CSV scan results.", at: "#btn-upload"});
   const last = fp || tp || nmr;
   if (last) S.push({title: "17. Your decision", text: "Type your name, then Accept, Edit or Needs review. An override needs a note of at least 10 characters. Nothing is decided until you press a button.", at: "#tour-review", go: `#/finding/${last.finding_id}`});
   S.push(
     {title: "18. The audit trail", text: "Every action is listed in order. Each entry carries the fingerprint of the one before it, so any edit would show.", at: "#view", go: "#/audit"});
   if (last) S.push({title: "19. Export the evidence", text: "On any finding, download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${last.finding_id}`});
-  S.push({title: "That is the whole app", text: "Press Demo again any time. To use your own data, open Check my code."});
+  S.push({title: "Ready to investigate", text: "Choose Upload to start with your own findings and source folder."});
   return S;
 }
 let TOUR_STEPS = TOUR_BASE;

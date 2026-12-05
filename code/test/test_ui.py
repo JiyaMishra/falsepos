@@ -40,6 +40,33 @@ def test_javascript_syntax():
     assert subprocess.run(["node", "--check", str(WEB / "app.js")], capture_output=True).returncode == 0
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
+def test_request_errors_explain_the_action_and_next_step():
+    helper = JS[JS.index("const REQUEST_ACTIONS"):JS.index("async function api(")]
+    checks = r"""
+const assert = require("node:assert/strict");
+const folder = requestError("/api/code/policy", 500, "Traceback from the server");
+assert.equal(folder.status, 500);
+assert.match(folder.message, /check the source folder.*before any files were sent.*Try again/);
+assert.doesNotMatch(folder.message, /Traceback/);
+
+const scan = requestError("/api/upload", 400, "Invalid JSON at line 2.");
+assert.match(scan.message, /import the scan results.*Invalid JSON at line 2.*Correct the scanner export/);
+const size = requestError("/api/upload", 413, "The file exceeds the 5 MB limit.");
+assert.match(size.message, /5 MB.*Export fewer findings per file/);
+const conflict = requestError("/api/code", 409, "A source snapshot already exists.");
+assert.match(conflict.message, /Replace existing source/);
+const review = requestError("/api/findings/CASE-014/review", 422, [
+  {loc: ["body", "reviewer"], type: "missing", msg: "Field required"}
+]);
+assert.match(review.message, /save the review decision.*reviewer field is required/);
+const network = requestError("/api/findings", 0);
+assert.match(network.message, /lost its connection.*Check that ProofPath is running/);
+"""
+    result = subprocess.run(["node", "-e", helper + checks], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
 def test_plain_language_glossary_covers_the_jargon_used():
     for word in ("CWE", "route", "guard", "FP confidence", "evidence quality", "seal", "audit chain", "risk"):
         assert f'"{word}"' in JS, word
