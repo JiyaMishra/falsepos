@@ -11,4 +11,4 @@
 
 ## Organiser material
 
-`Presentation template/`, `Use case/` and `Data and FAQs/` hold the organisers' deck template, problem statement and data. Use them, but do not edit them. Add the team deck here before the freeze.
+`Presentation template/`, `Use case/` and `Data and FAQs/` hold the organisers' deck template, problem statement and data. Use them, but do not edit them. The team's own deck (PPTX and PDF) is in [`Team deck/`](Team%20deck/).
