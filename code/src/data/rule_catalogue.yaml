@@ -238,7 +238,7 @@ rules:
     applies_to_cwe: ["862", "285", "639", "863"]
     required_evidence:
       - id: guard_on_every_path
-        description: Each enumerated path contains a call to an authorization method (it throws or returns on denial) before the flagged call.
+        description: Each enumerated path enforces authorization before the flagged call. An object-level policy must cover the same record.
       - id: identity_from_principal
         description: The identity checked comes from the authenticated principal, not from request parameters.
     disqualifying_evidence:
@@ -246,6 +246,8 @@ rules:
         description: At least one fully resolved path reaches the flagged code without the check.
       - id: guard_implementation_missing
         description: The authorization method belongs to a class that is not in the snapshot.
+      - id: guard_scope_unverified
+        description: The policy's record binding or its execution before the flagged operation cannot be established.
       - id: guard_after_access
         description: The check runs after the data has been read or changed.
     assumptions:

@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Optional
 
+from proofpath.authorization import ResourceScope, policy_scope, statement_reaches_step
 from proofpath.callgraph import CodeIndex, EntryPoint, mkey
 from proofpath.javaindex import MethodDecl, TypeDecl
 from proofpath.models import CodeLocation, GuardKind, GuardResult, GuardStatus
@@ -85,7 +86,8 @@ def _body_lines(m: MethodDecl, upto: int) -> list[tuple[int, str]]:
 
 def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str],
                is_target: bool = False, gap_limit: Optional[int] = None,
-               next_hop: Optional[MethodDecl] = None) -> tuple[list[GuardResult], list[str]]:
+               next_hop: Optional[MethodDecl] = None,
+               resource_scope: ResourceScope | None = None) -> tuple[list[GuardResult], list[str]]:
     """Guards in `hop` that run before line `next_line` (the call to the next hop, or the flagged line).
 
     Calls on the same line as the next hop count as "before" (they are its arguments), except
@@ -97,9 +99,21 @@ def hop_guards(ix: CodeIndex, hop: MethodDecl, next_line: int, cwe: Optional[str
     for e in ix.callees.get(mkey(hop), []):
         why = denies_access(ix, e.callee)
         if why and e.line < next_line:
-            guards.append(GuardResult(name=e.callee.qualified, kind=K.AUTHORIZATION, status=GuardStatus.PRESENT,
-                                      location=_loc(hop, e.line),
-                                      reason=f"{hop.qualified} calls {e.callee.qualified} before the next step; {why}."))
+            status, evidence = GuardStatus.PRESENT, ""
+            if resource_scope is not None:
+                status, evidence = policy_scope(e, resource_scope)
+                if status is GuardStatus.PRESENT and not statement_reaches_step(hop, e.line, next_line):
+                    status = GuardStatus.UNKNOWN
+                    evidence = f"Could not show that {e.callee.qualified} runs on every branch reaching this step."
+            reason = evidence if status is not GuardStatus.PRESENT else (
+                f"{hop.qualified} calls {e.callee.qualified} before the next step; {why}. {evidence}".strip()
+            )
+            identity_only = (e.callee.name.lower().startswith(("resolve", "current"))
+                             and ".getAuthentication()" in e.callee.body
+                             and not re.search(r"\b(?:hasRole|hasAuthority|isMemberOf)\s*\(", e.callee.body))
+            guards.append(GuardResult(name=e.callee.qualified,
+                                      kind=K.AUTHENTICATION if identity_only else K.AUTHORIZATION,
+                                      status=status, location=_loc(hop, e.line), reason=reason))
         elif why and e.line > next_line:
             guards.append(GuardResult(name=e.callee.qualified, kind=K.AUTHORIZATION, status=GuardStatus.INSUFFICIENT,
                                       location=_loc(hop, e.line),

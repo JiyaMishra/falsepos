@@ -66,6 +66,7 @@ class Call:
     name: str
     line: int
     is_method_ref: bool = False
+    arguments: Optional[tuple[str, ...]] = None
 
 
 @dataclass
@@ -420,11 +421,29 @@ def _regex_calls(src: str, s: str, m: MethodDecl, body_off: int) -> None:
         if mt.start() == body.find(m.name + "(") and not before.endswith("."):  # the declaration itself
             if _line_of(src, body_off + mt.start()) == m.decl_line:
                 continue
-        m.calls.append(Call(_qualifier(body, mt.start()), name, _line_of(src, body_off + mt.start())))
+        opening = mt.end() - 1
+        closing = _close_paren(body, opening)
+        arguments = None
+        if closing < len(body) and body[closing] == ")":
+            start = opening + 1
+            parts = []
+            for segment in _split_top(body[start:closing]):
+                parts.append(m.body[start:start + len(segment)].strip())
+                start += len(segment) + 1
+            arguments = tuple(parts)
+        m.calls.append(Call(_qualifier(body, mt.start()), name, _line_of(src, body_off + mt.start()),
+                            arguments=arguments))
     for mt in _MREF.finditer(body):
         m.calls.append(Call(mt.group(1), mt.group(2), _line_of(src, body_off + mt.start()), is_method_ref=True))
-    m.calls = sorted({(c.line, c.name, c.qualifier, c.is_method_ref): c for c in m.calls}.values(),
-                     key=lambda c: (c.line, c.name, c.qualifier))
+    # A line-based graph cannot distinguish repeated invocations on the same line.
+    # Preserve an unknown binding if those invocations pass different arguments.
+    calls = {}
+    for call in m.calls:
+        key = (call.line, call.name, call.qualifier, call.is_method_ref)
+        if key in calls and calls[key].arguments != call.arguments:
+            call.arguments = None
+        calls[key] = call
+    m.calls = sorted(calls.values(), key=lambda c: (c.line, c.name, c.qualifier))
     for mt in _LOCAL.finditer(body):
         m.locals.setdefault(mt.group(2), _base_type(mt.group(1)))
     for mt in _VAR.finditer(body):
@@ -475,6 +494,7 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
                 (c for c in cands if line and c.start_line <= line <= c.end_line), None) or (cands[0] if len(cands) == 1 else None)
             if target is None:
                 continue
+            lexical_calls = {(c.line, c.name, c.qualifier, c.is_method_ref): c.arguments for c in target.calls}
             target.calls = []  # locals from the regex pass are kept: they also cover lambdas and patterns
             for _, node in member.filter(javalang.tree.MethodInvocation):
                 q = node.qualifier
@@ -509,6 +529,8 @@ def _javalang_calls(tree, types: list[TypeDecl]) -> None:
                     target.locals.setdefault(d.name, node.var.type.name.rsplit(".", 1)[-1])
             for _, node in member.filter(javalang.tree.CatchClauseParameter):
                 target.locals.setdefault(node.name, node.types[0].rsplit(".", 1)[-1])
+            for call in target.calls:
+                call.arguments = lexical_calls.get((call.line, call.name, call.qualifier, call.is_method_ref))
             known = {(c.name, c.line) for c in target.calls if c.qualifier != "<expr>"}
             target.calls = sorted({(c.line, c.name, c.qualifier, c.is_method_ref): c for c in target.calls
                                    if not (c.qualifier == "<expr>" and (c.name, c.line) in known)}.values(),

@@ -781,27 +781,40 @@ def service_policy(inv: Investigation, b: Builder) -> None:
     pairs = route_pairs(inv)
     code_guards = [(p, next((g for g in p.guards if g.kind is GuardKind.AUTHORIZATION and
                              g.status is GuardStatus.PRESENT), None)) for _, p in pairs]
-    every = bool(pairs) and all(g for _, g in code_guards)
+    every = bool(pairs) and not inv.paths.truncated and all(g for _, g in code_guards)
     g0 = next((g for _, g in code_guards if g), None)
+    if inv.paths.truncated:
+        reason = "The path search ended early. Authorization on all routes cannot be established."
+    elif every:
+        reason = f"All {len(pairs)} route(s) enforce access checks before the flagged code ({g0.name})."
+    elif not pairs:
+        reason = "No route reaches the flagged code."
+    else:
+        reason = f"{sum(1 for _, g in code_guards if not g)} of {len(pairs)} route(s) lack a verified access check."
     b.require("guard_on_every_path", every, g0.location if g0 else None,
-              f"All {len(pairs)} route(s) call an access check before the flagged code ({g0.name})." if every else
-              ("No route reaches the flagged code." if not pairs else
-               f"{sum(1 for _, g in code_guards if not g)} of {len(pairs)} route(s) have no access check."),
-              R.CONTROL_PRESENT, g0.name if g0 else "")
+              reason, R.CONTROL_PRESENT, g0.name if g0 else "")
     ident = every and all(_identity(inv, g) for _, g in code_guards)
     b.require("identity_from_principal", ident, g0.location if g0 else None,
               "The check is given the signed-in user from the security context, not a value from the request."
               if ident else "The check's input does not visibly come from the signed-in user.", R.CONTROL_PRESENT)
     for p, g in code_guards:
         if p.status is PathStatus.UNGUARDED:
-            b.contradict("unguarded_path", _route_location(inv, p),
-                         f"Route {p.entry_point} reaches the flagged code with no check: {p.arrow_chain()}.",
-                         R.CONTROL_MISSING, p.arrow_chain())
+            mismatch = next((guard for guard in p.guards if guard.kind is GuardKind.AUTHORIZATION
+                             and guard.status is GuardStatus.INSUFFICIENT and "flagged access uses" in guard.reason), None)
+            reason = mismatch.reason if mismatch else (
+                f"Route {p.entry_point} reaches the flagged code with no check: {p.arrow_chain()}."
+            )
+            b.contradict("unguarded_path", mismatch.location if mismatch else _route_location(inv, p),
+                         reason, R.CONTROL_MISSING, p.arrow_chain())
     for _, p in pairs:
         for g in p.guards:
             if g.kind is GuardKind.AUTHORIZATION and g.status is GuardStatus.UNKNOWN and g.location:
-                b.contradict("guard_implementation_missing", g.location, g.reason, R.EXTERNAL_DEPENDENCY, g.name)
-                b.need(f"The implementation of {g.name}.")
+                if g.reason.startswith("Could not"):
+                    b.contradict("guard_scope_unverified", g.location, g.reason, R.DATA_FLOW, g.name)
+                    b.need(g.reason)
+                else:
+                    b.contradict("guard_implementation_missing", g.location, g.reason, R.EXTERNAL_DEPENDENCY, g.name)
+                    b.need(f"The implementation of {g.name}.")
             if g.kind is GuardKind.AUTHORIZATION and g.status is GuardStatus.INSUFFICIENT and "only after" in g.reason:
                 b.contradict("guard_after_access", g.location, g.reason, R.CONTROL_INSUFFICIENT, g.name)
     inventory_assumptions(inv, b, "Upstream sign-in proves who the caller is, not what they may access.")

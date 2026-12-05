@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from proofpath.callgraph import CodeIndex, EntryPoint, mkey
-from proofpath.guards import _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
+from proofpath.authorization import path_resource_scopes
+from proofpath.guards import AUTHZ_CWES, _CHECK_NAME, _ENCODER_NAME, annotation_guards, denies_access, hop_guards, path_status_kinds, route_guards  # noqa: F401
 from proofpath.javaindex import MethodDecl
 from proofpath.models import CodeLocation, GuardStatus, PathStatus, PathStep, PathTrace
 
@@ -121,14 +122,16 @@ def _flagged_span(ix: CodeIndex, t: MethodDecl, start: int, end: int) -> tuple[i
 
 def _to_trace(ix: CodeIndex, r: RawPath, cwe: Optional[str], artifacts, profile: Optional[str]) -> PathTrace:
     steps, guards, gaps = [], [], []
+    scopes = (path_resource_scopes(ix, r.hops, r.lines, r.target_end)
+              if cwe is None or str(cwe) in AUTHZ_CWES else [None] * len(r.hops))
     for i, (hop, line) in enumerate(zip(r.hops, r.lines)):
         last = i == len(r.hops) - 1
         loc = CodeLocation(file_path=hop.file, start_line=line, end_line=r.target_end if last else line,
                            symbol=hop.qualified)
         steps.append(PathStep(symbol=hop.qualified, location=loc))
         g, gp = hop_guards(ix, hop, r.target_end if last else line, cwe, is_target=last, gap_limit=line,
-                           next_hop=None if last else r.hops[i + 1])
-        guards += [x for x in annotation_guards(ix, hop, cwe) + g if not any(y.name == x.name for y in guards)]
+                           next_hop=None if last else r.hops[i + 1], resource_scope=scopes[i])
+        guards += [guard for guard in annotation_guards(ix, hop, cwe) + g if guard not in guards]
         gaps += gp
     # Calls on the flagged lines themselves to code that is not in the snapshot (an interface with no
     # implementation, an external sanitizer): the sink's behaviour is unknown, so the route is not resolved.

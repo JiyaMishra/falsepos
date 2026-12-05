@@ -33,6 +33,13 @@ def test_unguarded_route_blocks_false_positive_even_with_high_scores():
     assert d.label is not VerdictLabel.LIKELY_FALSE_POSITIVE
 
 
+def test_truncated_authorization_search_blocks_false_positive_even_if_visible_routes_are_guarded():
+    signals = fixture_sig("safe")
+    signals.path_search_truncated = True
+    d = classify(signals, score("fp_confidence", 90), score("reference", 90), TH)
+    assert d.label is VerdictLabel.NEEDS_MANUAL_REVIEW
+
+
 def test_likely_valid_needs_low_fp_and_a_resolved_unguarded_route():
     assert classify(fixture_sig("open"), score("fp_confidence", 20), score("reference", 80), TH).label \
         is VerdictLabel.LIKELY_VALID

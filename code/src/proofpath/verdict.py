@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from proofpath.models import (CodeLocation, Evidence, EvidenceRole, PathStatus, ScoreBreakdown, Stance, Verification,
+from proofpath.guards import AUTHZ_CWES
+from proofpath.models import (CodeLocation, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
                               VerdictLabel)
 from proofpath.schemas import FpThresholds
 from proofpath.scoring import Signals
@@ -36,8 +37,10 @@ def classify(s: Signals, fp: ScoreBreakdown, ref: ScoreBreakdown, th: FpThreshol
     lfp = th.likely_false_positive
     # Hard evidence against the false-positive idea (e.g. user input joined into SQL text) vetoes a
     # false-positive call, however high the score: the finding goes to a person or is called valid.
+    authorization_covered = (s.cwe not in AUTHZ_CWES or s.not_deployed() or
+                             (not s.path_search_truncated and all(p.status is PathStatus.GUARDED for p in s.paths)))
     if fp.total >= lfp.min_fp_confidence and ref.total >= lfp.min_reference_score and \
-            (s.pathless or not s.unguarded()) and not s.contradictions(hard_only=True):
+            (s.pathless or not s.unguarded()) and not s.contradictions(hard_only=True) and authorization_covered:
         return Decision(VerdictLabel.LIKELY_FALSE_POSITIVE, False, "proven_fp")
     proof = valid_proof(s)
     lv = th.likely_valid
@@ -117,6 +120,10 @@ def why_sentence(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdow
         return f"{best.summary.rstrip('.')}, which is what rule {best.rule_id} requires."
     if d.basis == "unguarded_route":
         p = s.unguarded()[0]
+        mismatch = next((g.reason for g in p.guards if g.kind is GuardKind.AUTHORIZATION
+                         and g.status is GuardStatus.INSUFFICIENT and "flagged access uses" in g.reason), None)
+        if mismatch:
+            return f"The route {p.entry_point} reaches the flagged code without authorization for this record. {mismatch}"
         others = len(s.paths) - 1
         return f"The route {p.entry_point} reaches the flagged code with no check" + \
             (f", even though {others} other route(s) are checked." if others and any(

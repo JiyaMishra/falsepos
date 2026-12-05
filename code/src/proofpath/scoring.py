@@ -41,6 +41,7 @@ class Signals:
     citations: list[tuple[str, int, bool]] = field(default_factory=list)  # (file, line, resolves in snapshot)
     sources: set[str] = field(default_factory=set)  # code | configuration | manifest | inventory
     location_found: bool = True
+    path_search_truncated: bool = False
 
     def open_unknowns(self) -> list[str]:
         return sorted({m for r in self.rules for m in r.missing_information} | set(self.all_gaps()))
@@ -279,4 +280,5 @@ def signals_from(inv, rule_results: list[RuleResult], history: list[HistoryMatch
                    generic_rules={r.id for r in catalogue.rules if "*" in r.applies_to_cwe},
                    primary_rules=primary_rules(catalogue, inv.cwe), history=history,
                    verification=inv.enriched.verification, path_gaps=gaps,
-                   citations=sorted(citations), sources=sources, location_found=bool(inv.location.in_range))
+                   citations=sorted(citations), sources=sources, location_found=bool(inv.location.in_range),
+                   path_search_truncated=bool(inv.paths and inv.paths.truncated))
