@@ -7,7 +7,7 @@ team-created synthetic (T35). Run from the repo root:
 Writes into code/src/data/:
   inventory.json              application inventory (official 20 repos + 3 team apps)
   findings_dump.json / .csv   52 team-made findings (the official 20 stay in the organisers' zip, untouched)
-  labels_train.json           labels used for tuning
+  labels_train.json           the 12 organiser historical cases (tuning)
   labels_test.json            held-out labels, never used for tuning
 
 Line numbers are not typed by hand: each finding names an anchor string, and the
@@ -625,6 +625,27 @@ def build_labels(split: str) -> list[dict]:
     return out
 
 
+HIST = [  # (id, cwe, label, pattern, rationale, deciding files)  -- the 12 organiser historical cases, summarised in our own words
+("HIST-001","862","LIKELY_FALSE_POSITIVE","UPSTREAM_AUTH","Repository has no user check, but its only caller runs a service-layer access policy first.",["TimesheetRepository.java","TimesheetService.java","TimesheetAccessPolicy.java"]),
+("HIST-002","89","LIKELY_FALSE_POSITIVE","SANITIZED_INPUT","Sort column comes from a fixed server-side map and direction is an enum, so no request text reaches the SQL.",["TripReportRepository.java","SortResolver.java"]),
+("HIST-003","22","LIKELY_FALSE_POSITIVE","SANITIZED_INPUT","Path is normalised first and then checked to stay inside the base folder before the file is opened.",["ContractFileReader.java","ContractPathResolver.java"]),
+("HIST-004","79","LIKELY_FALSE_POSITIVE","SANITIZED_INPUT","Every user-controlled field is HTML-encoded in a mapper before it reaches the renderer.",["CommentPageRenderer.java","CommentViewMapper.java","HtmlEncoder.java"]),
+("HIST-005","532","LIKELY_FALSE_POSITIVE","SANITIZED_INPUT","The logged object masks its account number in toString(), which is how the logger prints it.",["PointsRedemptionService.java","Member.java","AccountMask.java"]),
+("HIST-006","89","LIKELY_VALID","VALID_DEFECT","One value is bound but the search term is concatenated, and a length check does not neutralise SQL.",["SupplierRepository.java","SupplierSearchValidator.java"]),
+("HIST-007","601","LIKELY_VALID","VALID_DEFECT","Redirect target is checked by prefix or substring, which an attacker host can bypass.",["AlumniLoginController.java","ReturnChecker.java"]),
+("HIST-008","798","LIKELY_VALID","VALID_DEFECT","The password literal is the credential used at runtime; the externalised-config class is never used.",["MailSessionConfig.java","MailCredentialsProperties.java"]),
+("HIST-009","434","LIKELY_VALID","VALID_DEFECT","Upload is checked by client file name only, the name is kept, and it is stored in a served folder.",["PhotoStorage.java","PhotoNameCheck.java"]),
+("HIST-010","306","NEEDS_MANUAL_REVIEW","INSUFFICIENT_EVIDENCE","Protection depends on a setting whose per-environment value is not available.",["KioskEnrollmentController.java","KioskAuthConfig.java"]),
+("HIST-011","862","NEEDS_MANUAL_REVIEW","INSUFFICIENT_EVIDENCE","A permission check runs, but its library source is missing, so ownership and timeout behaviour are unknown.",["ReservationService.java","ReservationRepository.java"]),
+("HIST-012","79","NEEDS_MANUAL_REVIEW","INSUFFICIENT_EVIDENCE","The sanitiser library and its policy are not available, so allowed tags cannot be verified.",["AnnouncementRenderer.java","SanitizerConfig.java"]),
+]
+
+
+def build_historical_labels() -> list[dict]:
+    return [{"finding_id": i, "label": lab, "planted_pattern": pat, "duplicate_of": None,
+             "rationale": why, "deciding_files": files} for i, _cwe, lab, pat, why, files in HIST]
+
+
 def build_inventory() -> dict:
     apps = []
     zip_path = official_zip()
@@ -698,12 +719,13 @@ def main() -> None:
         (DATA / f"labels_{split}.json").write_text(_dump_json({
             "_provenance": PROVENANCE,
             "split": split,
-            "note": "Tune configs on train only. Test is held out for reporting.",
-            "labels": build_labels(split),
+            "note": ("Train = the 12 organiser historical cases (tune on these only). Test = team findings, held out for reporting."
+                     if split == "train" else "Held out. Never tune on these."),
+            "labels": build_historical_labels() if split == "train" else build_labels(split),
         }))
     (DATA / "inventory.json").write_text(_dump_json(build_inventory()))
     print(f"wrote {len(findings)} findings, "
-          f"{len(build_labels('train'))} train / {len(build_labels('test'))} test labels, "
+          f"{len(build_historical_labels())} train / {len(build_labels('test'))} test labels, "
           f"{len(build_inventory()['applications'])} inventory records")
 
 
