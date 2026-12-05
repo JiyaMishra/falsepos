@@ -34,7 +34,8 @@ The engine is fully deterministic: no AI model, no randomness, no network. A per
 Needs Python 3.12 or newer.
 
 ```bash
-cd false_positive
+git clone https://github.com/JiyaMishra/falsepos.git
+cd falsepos
 python3 -m venv .venv
 .venv/bin/pip install -r code/requirements.txt
 cd code
@@ -44,6 +45,8 @@ PYTHONPATH=src ../.venv/bin/python -m proofpath.main
 Open **http://localhost:8080**. Stop it with `Ctrl + C`. To use another port, prefix the command with `APP_PORT=8081`.
 
 ## Run with Docker
+
+From the repository root:
 
 ```bash
 docker build -t proofpath .
@@ -93,7 +96,7 @@ Press `?` at any time to see the keyboard shortcuts.
 ## Project structure
 
 ```
-false_positive/
+falsepos/
 ├── Dockerfile              # python:3.12-slim, non-root user, healthcheck
 ├── .env.example            # every environment variable the app reads
 ├── docs/BUILD_PLAN.md      # the build plan the project followed, with progress log
