@@ -8,7 +8,7 @@ Commit this link well before 06:00. Anything not pushed by then, including
 this link, is not evaluated.
 -->
 
-Demo video: <PASTE-YOUR-LINK-HERE>
+Demo video: [ProofPath_demo.mp4](ProofPath_demo.mp4) (2 min 57 s, 1080p, voiceover; open it in this folder on GitHub and press play, or download it)
 
 ## What the video shows
 
