@@ -82,14 +82,6 @@ class VerdictLabel(str, Enum):
         return aliases.get(key) or cls(key)
 
 
-class InvestigationStatus(str, Enum):
-    NOT_STARTED = "NOT_STARTED"
-    IN_PROGRESS = "IN_PROGRESS"
-    ANALYZED = "ANALYZED"
-    HUMAN_REVIEW_PENDING = "HUMAN_REVIEW_PENDING"
-    REVIEWED = "REVIEWED"  # a human has recorded a decision
-
-
 class EvidenceRole(str, Enum):
     """What a piece of code does in the investigation (problem statement section 4)."""
 
