@@ -135,6 +135,11 @@ class RepoRegistry:
         self._snapshots[snap.snapshot_id] = snap
         return snap
 
+    def add_snapshot(self, snap: Snapshot) -> Snapshot:
+        """Add a ready-made snapshot (used by local mode). Replaces one with the same id."""
+        self._snapshots[snap.snapshot_id] = snap
+        return snap
+
     def ids(self) -> list[str]:
         return sorted(self._snapshots)
 
