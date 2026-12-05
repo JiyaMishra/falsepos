@@ -143,11 +143,11 @@ async function refreshJourney() {
 /* ---------------------------------------------------------------- router */
 /* ---------------------------------------------------------------- long lists: 10 per page, or load 10 more as you scroll */
 const PAGE = 10;
-function paginate(list, items) {
+function paginate(list, items, anchor = list) {
   if (!items.length || items.length <= PAGE || list.dataset.paged) return;
   list.dataset.paged = "1";
   const bar = document.createElement("div"); bar.className = "pager small"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", "More results");
-  list.after(bar);
+  anchor.after(bar);
   let page = 0, shown = PAGE, io = null;
   const mode = () => localStorage.getItem("pp-listmode") === "scroll" ? "scroll" : "pages";
   const pages = Math.ceil(items.length / PAGE);
@@ -179,7 +179,10 @@ function paginate(list, items) {
 }
 function applyPagination(root) {
   $$("table.t", root).forEach(t => { const rows = t.tBodies[0] ? [...t.tBodies[0].rows] : []; if (rows.length > PAGE && t.querySelector("thead")) paginate(t, rows); });
-  $$("ol.timeline", root).forEach(o => paginate(o, [...o.children]));
+  $$("ol.timeline, ul.ev, section ul:not(.guards):not(.gaps):not(.chain)", root).forEach(u => { if (u.children.length > PAGE && !u.closest("table")) paginate(u, [...u.children]); });
+  const groups = new Map();
+  $$(".route", root).forEach(r => groups.set(r.parentElement, [...(groups.get(r.parentElement) || []), r]));
+  groups.forEach(rs => paginate(rs[0], rs, rs[rs.length - 1]));
 }
 const VIEWS = {};
 async function route() {
