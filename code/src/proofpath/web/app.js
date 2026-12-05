@@ -30,9 +30,9 @@ function term(text, key = text) {
 
 /* ---------------------------------------------------------------- verdict colours (green / amber / red) */
 const VERDICT = {
-  LIKELY_FALSE_POSITIVE: {text: "Likely false positive", icon: "✓", hint: "Evidence says the code is safe as it stands."},
-  NEEDS_MANUAL_REVIEW: {text: "Needs review", icon: "!", hint: "Evidence is missing or points both ways: a person must look."},
-  LIKELY_VALID: {text: "Likely valid", icon: "✕", hint: "Evidence shows a real route to the problem."},
+  LIKELY_FALSE_POSITIVE: {text: "Likely false positive", icon: "✓", hint: "Evidence says the code is safe as it stands.", action: "Probably safe. Check the proof, then accept it."},
+  NEEDS_MANUAL_REVIEW: {text: "Needs review", icon: "!", hint: "Evidence is missing or points both ways: a person must look.", action: "Look at it yourself: something is missing or conflicting."},
+  LIKELY_VALID: {text: "Likely valid", icon: "✕", hint: "Evidence shows a real route to the problem.", action: "Probably a real problem. It should be fixed."},
 };
 function badge(v) {
   const x = VERDICT[v];
@@ -115,10 +115,20 @@ async function loadDemo() {
     const r = await api("/api/demo", {method: "POST"});
     toast(`Loaded ${r.loaded} findings.`);
     await runAnalysis();
+    toast("All set. Start with the amber and red items.");
     location.hash = "#/dashboard"; route();
   } catch (e) { showError(e.message, loadDemo); }
 }
 
+/* ---------------------------------------------------------------- plain-language tip bar (what to do on this page) */
+function setHint(html) { const h = $("#hint"); if (!html) { h.hidden = true; h.innerHTML = ""; return; } h.innerHTML = `<b>Tip:</b> ${html}`; h.hidden = false; }
+const HINTS = {
+  workbench: "This is your to-do list, most urgent first. <b>Click any row</b> to open it. Use the filters to narrow the list.",
+  finding: "Read the coloured box first (the answer and why). Then check the evidence. Then record <b>your decision</b> at the bottom.",
+  apps: "Type or pick an application ID to see what is known about it. Missing facts make every verdict for that app less certain.",
+  repos: "These are read-only copies of the code. Tick the ones you want checked, then press <b>Analyse selected</b>.",
+  audit: "Every decision and action is recorded here, in order, and cannot be changed without it showing.",
+};
 /* ---------------------------------------------------------------- router */
 const VIEWS = {};
 async function route() {
@@ -127,6 +137,7 @@ async function route() {
   const [name, arg] = path.split("/");
   route.params = new URLSearchParams(query || "");
   const view = VIEWS[name] ? name : "dashboard";
+  setHint(HINTS[view] || "");
   $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === (view === "finding" ? "workbench" : view)));
   const main = $("#view");
   main.innerHTML = loading();
@@ -138,13 +149,30 @@ window.addEventListener("hashchange", route);
 /* ---------------------------------------------------------------- 8.1 dashboard (F6) */
 VIEWS.dashboard = async main => {
   const d = await api("/api/dashboard");
-  if (!d.total) { main.innerHTML = emptyState("No findings loaded yet", "Load the demo (team-made synthetic examples, plus the official cases if you have their data zip) or upload a scanner export (JSON or CSV)."); return; }
-  if (!d.analysed) { main.innerHTML = `<div class="card empty"><div class="big">${d.total} findings loaded, none analysed yet</div><button class="primary" id="an">Analyse all</button></div>`; $("#an").onclick = async () => { await runAnalysis(); route(); }; return; }
+  if (!d.total) {
+    setHint("New here? Press the big blue button. It loads practice data and does everything for you.");
+    main.innerHTML = `<section class="card welcome"><h1>Welcome to ProofPath</h1>
+      <p class="lead">Security scanners raise alarms, and many turn out to be false alarms. ProofPath checks the code behind each alarm and shows you the evidence, so you can decide in minutes instead of hours. It only recommends: <b>it never closes anything on its own</b>.</p>
+      <div class="steps">
+        <div class="step"><b>1</b><h3>Load some alarms</h3><p>Use the practice data with one click, or upload your own scanner file (JSON or CSV).</p></div>
+        <div class="step"><b>2</b><h3>It investigates</h3><p>ProofPath follows every route to the flagged line and checks for protection. It takes a few seconds.</p></div>
+        <div class="step"><b>3</b><h3>You decide</h3><p>Read the answer and the proof, then accept it, override it, or ask for a closer look.</p></div></div>
+      <div class="row-flex"><button class="primary cta" id="w-demo">Try it with practice data (1 click)</button>
+        <button id="w-up">Upload my own file</button><button class="ghost" id="w-tour">Show me around</button></div>
+      <h3 style="margin-top:22px">What the three colours mean</h3>
+      <div class="legend">${Object.keys(VERDICT).map(k => `<div>${badge(k)}<div style="margin-top:6px">${esc(VERDICT[k].action)}</div></div>`).join("")}</div></section>`;
+    $("#w-demo").onclick = loadDemo; $("#w-up").onclick = () => $("#file").click(); $("#w-tour").onclick = () => tour(0);
+    return;
+  }
+  if (!d.analysed) {
+    setHint("Your findings are loaded. Press <b>Analyse all</b> to let ProofPath investigate them.");
+    main.innerHTML = `<div class="card empty"><div class="big">${d.total} findings loaded, none checked yet</div><p class="sub">Press the button and ProofPath will follow every route to each flagged line.</p><button class="primary cta" id="an">Analyse all</button></div>`; $("#an").onclick = async () => { await runAnalysis(); route(); }; return; }
+  setHint("Analysis is done. Start with the <b>amber</b> and <b>red</b> cards: click one to see its list, or click a row below.");
   const v = d.by_verdict, t = d.time_saved_estimate;
   const bars = obj => { const max = Math.max(...Object.values(obj), 1); return Object.entries(obj).map(([k, n]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${Math.round(220 * n / max)}px"></i><b>${n}</b></div>`).join(""); };
   main.innerHTML = `<h1>Summary</h1><p class="sub">${d.analysed} of ${d.total} findings analysed. Every recommendation waits for a person; ${d.awaiting_review} still need a decision.</p>
   <div class="grid g3" id="tour-verdicts">${Object.keys(VERDICT).map(k => `<a class="card click vcard v-${k}" href="#/workbench?verdict=${k}" style="text-decoration:none;color:inherit">
-      <div>${badge(k)}</div><div class="big">${v[k] || 0}</div><div class="small muted">${VERDICT[k].hint}</div></a>`).join("")}
+      <div>${badge(k)}</div><div class="big">${v[k] || 0}</div><div class="small muted">${VERDICT[k].hint}</div><div class="small" style="margin-top:6px"><b>What to do:</b> ${esc(VERDICT[k].action)}</div></a>`).join("")}
     <div class="card"><div class="muted small">Analyst time saved <span class="pill">estimate</span></div><div class="big">${t.hours_saved} h</div>
       <details class="small"><summary>How this is estimated</summary><ul>${t.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>
       ${t.minutes_manual} min by hand vs ${t.minutes_with_proofpath} min with ProofPath.</details></div></div>
@@ -348,7 +376,12 @@ VIEWS.finding = async (main, fid) => {
   const sup = [], con = [];
   v.rule_results.forEach(r => { r.evidence.forEach(e => sup.push([r, e])); r.contradictions.forEach(e => con.push([r, e])); });
   const checks = Object.entries(d.verification).filter(([k]) => k !== "notes");
-  main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>
+  const guide = localStorage.getItem("pp-guide-off") ? "" : `<section class="card guide" id="pp-guide"><h2>How to read this page</h2>
+    <ol><li><b>The coloured box</b> is ProofPath's answer, with the reason in plain words.</li>
+    <li><b>The two evidence boxes</b> show what points to "safe" and what points to "real".</li>
+    <li><b>Your decision</b> (bottom of the page) is the only thing that settles it.</li></ol>
+    <button class="ghost" id="guide-off">Got it, hide this</button></section>`;
+  main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>${guide}
   <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
     <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div></div>
   <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
@@ -373,6 +406,7 @@ VIEWS.finding = async (main, fid) => {
       <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
     <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
       <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
+  const goff = $("#guide-off"); if (goff) goff.onclick = () => { localStorage.setItem("pp-guide-off", "1"); $("#pp-guide").remove(); };
   const holder = $("#sections");
   SECTIONS.sort((a, b) => a[0] - b[0]).forEach(([, html]) => holder.insertAdjacentHTML("beforeend", html(d)));
   SECTIONS.forEach(([, , wire]) => wire && wire(d, main));
@@ -494,6 +528,7 @@ SECTIONS.push([30, d => {
       <button class="good" data-review="ACCEPT">Accept recommendation <kbd>a</kbd></button>
       <button class="bad" data-review="EDIT">Override recommendation <kbd>o</kbd></button>
       <button class="warn" data-review="NEEDS_REVIEW">Needs further review <kbd>n</kbd></button></div>
+    <ul class="small muted btnhelp"><li><b>Accept</b>: you agree with the answer above.</li><li><b>Override</b>: you disagree and pick a different answer (a note is required).</li><li><b>Needs further review</b>: you cannot decide yet.</li></ul>
     <div id="rv-override" hidden class="row-flex"><label>Change to <select id="rv-label">${others.map(k => `<option value="${k}">${VERDICT[k].text}</option>`).join("")}</select></label>
       <span class="small muted">A note explaining why is required.</span></div>
     <label class="small" for="rv-notes">Notes (what you checked, why you decided)</label>
@@ -605,7 +640,7 @@ const TOUR = [
   {title: "1. Load the demo", text: "One click loads the team-made synthetic examples (plus the official cases, if their data zip is installed) and analyses them all. Or upload your own scanner export (JSON or CSV).", at: "#btn-demo", go: null},
   {title: "2. Three colours, one sentence", text: "Green = likely false positive, amber = needs review, red = likely valid. Each finding gets one plain sentence: why, and what would change it.", at: "#tour-verdicts", go: "#/dashboard"},
   {title: "3. Open a finding", text: "The findings list is ordered by risk (severity × uncertainty). Click a row, or use j / k and Enter. Every score has an 'Explain this' button showing exactly where each point came from.", at: "#nav-workbench", go: null},
-  {title: "4. Decide and keep a record", text: "On a finding, accept, override or ask for more review (keys a / o / n). Every decision is signed, chained in the audit trail, and exportable as a print-ready report.", at: "#btn-keys", go: null},
+  {title: "4. Decide and keep a record", text: "On a finding, accept, override or ask for more review (keys a / o / n). Type your name first: decisions are signed by a person. Every decision is signed, chained in the audit trail, and exportable as a print-ready report.", at: "#btn-keys", go: null},
 ];
 function tour(step = 0) {
   const t = $("#tour"), s = TOUR[step];
