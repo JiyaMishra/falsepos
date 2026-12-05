@@ -124,6 +124,7 @@ async function loadDemo() {
 /* ---------------------------------------------------------------- plain-language tip bar (what to do on this page) */
 function setHint(html) { const h = $("#hint"); if (!html) { h.hidden = true; h.innerHTML = ""; return; } h.innerHTML = `<b>Tip:</b> ${html}`; h.hidden = false; }
 const HINTS = {
+  check: "Pick the findings file and the source code zip, then press the button. You will see the result right here.",
   workbench: "This is your to-do list, most urgent first. <b>Click any row</b> to open it. Use the filters to narrow the list.",
   finding: "Read the coloured box first (the answer and why). Then check the evidence. Then record <b>your decision</b> at the bottom.",
   apps: "Type or pick an application ID to see what is known about it. Missing facts make every verdict for that app less certain.",
@@ -280,6 +281,54 @@ VIEWS.apps = async (main, appId) => {
   out.innerHTML = `<div class="grid g2"><div class="card"><h2>${esc(appId)}</h2>${contextTable(c.context, c.missing)}</div>
     <div class="card"><h2>Its findings (${c.findings.length})</h2>${findingsTable(c.findings)}</div></div>`;
   openRows(out);
+};
+
+
+/* ---------------------------------------------------------------- Check my code: upload both files, one button, see the result */
+VIEWS.check = async main => {
+  main.innerHTML = `<h1>Check my code</h1><p class="sub">Three steps: pick the scanner findings, pick the source code, press the button. ProofPath loads both, checks only those findings against that code, and shows what it found. Nothing is closed for you.</p>
+    <section class="card" id="ck-card"><ol class="small" style="margin:0 0 12px 18px"><li>The <b>findings file</b> from your code scanner (.json or .csv).</li><li>A <b>zip of the source code</b> the scanner checked (one repository).</li><li>Press <b>Upload and check</b>.</li></ol>
+      <div class="row-flex" style="align-items:flex-end"><label class="small">1. Findings file<br><input type="file" id="ck-find" accept=".json,.csv"></label>
+        <label class="small">2. Source code zip<br><input type="file" id="ck-zip" accept=".zip"></label>
+        <button class="primary" id="ck-go">3. Upload and check</button></div>
+      <p class="small" id="ck-msg" role="status"></p></section><div id="ck-out"></div>`;
+  const step = (t) => { $("#ck-msg").textContent = t; };
+  $("#ck-go").onclick = async () => {
+    const ff = $("#ck-find").files[0], zf = $("#ck-zip").files[0], out = $("#ck-out"); out.innerHTML = "";
+    if (!ff || !zf) { step("Pick both files first: the findings file and the source code zip."); return; }
+    if (!/\.(json|csv)$/i.test(ff.name)) { step(`"${ff.name}" is not a .json or .csv file.`); return; }
+    $("#ck-go").disabled = true;
+    try {
+      step("Step 1 of 3: loading the findings…");
+      const up = await api("/api/upload", {method: "POST", body: {filename: ff.name, content: await ff.text()}});
+      if (!up.finding_ids.length) throw new Error(`No readable findings in ${ff.name}. ${up.errors.slice(0, 3).join(" ")}`);
+      const repos = up.repositories;
+      let name = zf.name.replace(/\.zip$/i, "");
+      if (!repos.includes(name)) {
+        if (repos.length === 1) name = repos[0];
+        else throw new Error(`The zip is named "${name}" but the findings point to: ${repos.join(", ") || "no repository"}. Rename the zip to match one of them.`);
+      }
+      step(`Step 2 of 3: loading the code for ${name}…`);
+      const code = await api("/api/code", {method: "POST", body: {name, content_base64: b64(await zf.arrayBuffer()), replace: true}});
+      step(`Step 3 of 3: checking ${up.finding_ids.length} finding(s) against ${code.files} files…`);
+      await runAnalysis(up.finding_ids);
+      step("");
+      const rows = (await api("/api/findings")).filter(r => up.finding_ids.includes(r.finding_id));
+      const by = k => rows.filter(r => r.verdict === k).length;
+      const waiting = rows.filter(r => r.snapshot_id !== name);
+      out.innerHTML = `<section class="card" style="margin-top:14px"><h2>Result</h2>
+        <p>Checked <b>${rows.length}</b> finding(s) against <b>${esc(name)}</b> (${code.files} files, ${code.java_files} Java).${up.errors.length ? ` <span class="small">${up.errors.length} note(s): ${esc(up.errors.slice(0, 2).join("; "))}</span>` : ""}</p>
+        <div class="row-flex">${["LIKELY_VALID", "NEEDS_MANUAL_REVIEW", "LIKELY_FALSE_POSITIVE"].map(k => `${badge(k)} <b>${by(k)}</b>`).join(" &nbsp; ")}</div>
+        ${waiting.length ? `<p class="small">${waiting.length} finding(s) point to a different repository name and were not matched with this code: ${esc(waiting.map(w => w.finding_id).join(", "))}.</p>` : ""}
+        <table class="t small" style="margin-top:10px"><thead><tr><th>Finding</th><th>Severity</th><th>Where</th><th>Answer</th><th>False-positive confidence</th><th>Evidence quality</th></tr></thead><tbody>
+        ${rows.sort((x, y) => ({LIKELY_VALID: 0, NEEDS_MANUAL_REVIEW: 1, LIKELY_FALSE_POSITIVE: 2}[x.verdict] - {LIKELY_VALID: 0, NEEDS_MANUAL_REVIEW: 1, LIKELY_FALSE_POSITIVE: 2}[y.verdict]) || x.finding_id.localeCompare(y.finding_id)).map(r =>
+          `<tr><td><a href="#/finding/${encodeURIComponent(r.finding_id)}"><b>${esc(r.finding_id)}</b></a><br><span class="muted">${esc(r.title || "")}</span></td><td>${esc(r.severity)}</td><td><code>${esc(r.location)}</code></td><td>${badge(r.verdict)}</td><td>${r.fp_confidence == null ? "-" : Math.round(r.fp_confidence)}</td><td>${r.reference == null ? "-" : Math.round(r.reference)}</td></tr>`).join("")}
+        </tbody></table>
+        <div class="row-flex" style="margin-top:12px"><a class="btn" href="#/workbench">Review these now</a><span class="small muted">Open a row to see the evidence and record your decision. Reports are on each finding page.</span></div></section>`;
+      toast(`Checked ${rows.length} finding(s).`);
+    } catch (e) { step(""); showError(e.message); }
+    finally { $("#ck-go").disabled = false; }
+  };
 };
 
 /* ---------------------------------------------------------------- 8.2 repository selection (F3) */

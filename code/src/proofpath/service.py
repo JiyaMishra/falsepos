@@ -84,7 +84,9 @@ class Service:
             self.load_errors.extend(f"{label}: {e}" for e in errors)
         dups = [f.finding_id for f in self.findings.values() if f.duplicate_of and f.finding_id in added]
         return {"source": label, "loaded": len(added), "errors": errors, "duplicates": dups,
-                "total_findings": len(self.findings)}
+                "total_findings": len(self.findings),
+                "finding_ids": sorted(f.finding_id for f in result.findings),
+                "repositories": sorted({f.repository_name for f in result.findings if f.repository_name})}
 
     def upload(self, text: str, filename: str, actor: str = "analyst") -> dict:
         out = self._add(load_text(text, filename), filename)  # ValueError for unreadable files
