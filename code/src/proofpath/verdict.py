@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from proofpath.guards import AUTHZ_CWES
-from proofpath.models import (CodeLocation, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
+from proofpath.models import (CodeLocation, Verdict, Evidence, EvidenceRole, GuardKind, GuardStatus, PathStatus, ScoreBreakdown, Stance, Verification,
                               VerdictLabel)
 from proofpath.schemas import FpThresholds
 from proofpath.scoring import Signals

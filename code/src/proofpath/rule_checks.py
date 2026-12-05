@@ -513,7 +513,7 @@ def masked_logging(inv: Investigation, b: Builder) -> None:
     types = {v: t.locals.get(v) or next((p.type for p in t.params if p.name == v), None) or
              next((f.type for f in inv.index.type_of(t).fields if f.name == v), None) for v in variables}
     masked = []
-    for v, ty in types.items():
+    for _v, ty in types.items():
         decl = type_decl(inv, (ty or "").split("<")[0])
         ts = next((m for m in decl.methods if m.name == "toString"), None) if decl else None
         if ts:
@@ -720,7 +720,7 @@ def service_policy(inv: Investigation, b: Builder) -> None:
     b.require("identity_from_principal", ident, g0.location if g0 else None,
               "The check is given the signed-in user from the security context, not a value from the request."
               if ident else "The check's input does not visibly come from the signed-in user.", R.CONTROL_PRESENT)
-    for p, g in code_guards:
+    for p, _g in code_guards:
         if p.status is PathStatus.UNGUARDED:
             mismatch = next((guard for guard in p.guards if guard.kind is GuardKind.AUTHORIZATION
                              and guard.status is GuardStatus.INSUFFICIENT and "flagged access uses" in guard.reason), None)

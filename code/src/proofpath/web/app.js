@@ -53,7 +53,8 @@ async function api(path, opts = {}) {
   return data;
 }
 function toast(msg) {
-  const d = document.createElement("div"); d.textContent = msg; $("#toast").append(d);
+  const box = $("#toast"); while (box.children.length >= 2) box.firstChild.remove();
+  const d = document.createElement("div"); d.textContent = msg; box.append(d);
   setTimeout(() => d.remove(), 3500);
 }
 function showError(msg, retry) {
@@ -277,12 +278,42 @@ VIEWS.apps = async (main, appId) => {
 };
 
 /* ---------------------------------------------------------------- 8.2 repository selection (F3) */
+async function localFolderCard() {
+  let st; try { st = await api("/api/local"); } catch (e) { return ""; }
+  if (!st.enabled) return `<section class="card" style="margin-bottom:14px"><h2>Use your own code folder</h2><p class="small muted">Available in the desktop app (<code>python -m proofpath.desktop</code>), where ProofPath runs on your computer and can read a folder you choose. Read-only: nothing is uploaded or changed.</p></section>`;
+  const native = !!(window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder);
+  return `<section class="card" id="local-card" style="margin-bottom:14px"><h2>Add a code folder from this computer</h2>
+    <p class="small muted">ProofPath reads source and config files only. It never writes, never runs the code, and skips secret-looking files (such as .env and keys).</p>
+    ${st.waiting_for_code.length ? `<p class="small"><b>Findings waiting for code:</b> ${st.waiting_for_code.map(n => `<button class="ghost small" data-fill="${esc(n)}">${esc(n)}</button>`).join(" ")}</p>` : ""}
+    <div class="row-flex" style="align-items:flex-end"><label class="small">Folder<br><input id="lc-path" style="padding:6px;border:1px solid var(--line);border-radius:8px;min-width:300px" placeholder="/Users/you/projects/my-repo"></label>
+      ${native ? `<button id="lc-browse">Browse…</button>` : ""}
+      <label class="small">Repository name in the findings<br><input id="lc-name" style="padding:6px;border:1px solid var(--line);border-radius:8px" placeholder="same as repository_name"></label>
+      <button class="primary" id="lc-add">Add folder</button></div>
+    <p class="small" id="lc-msg" role="status"></p>
+    ${st.folders.length ? `<h3>Added from this computer</h3><ul class="small">${st.folders.map(f => `<li><b>${esc(f.snapshot_id)}</b>: ${f.files} files (${f.java_files} Java)${f.commit ? `, commit ${esc(f.commit.slice(0, 8))}` : ", commit unknown"}${f.branch ? ` on ${esc(f.branch)}` : ""}. Skipped ${f.skipped.secret_like} secret-like, ${f.skipped.too_large} too large.</li>`).join("")}</ul>` : ""}</section>`;
+}
+function wireLocalCard() {
+  const card = $("#local-card"); if (!card) return;
+  $$("[data-fill]", card).forEach(b => b.onclick = () => { $("#lc-name").value = b.dataset.fill; });
+  if ($("#lc-browse")) $("#lc-browse").onclick = async () => {
+    const p = await window.pywebview.api.pick_folder();
+    if (p) { $("#lc-path").value = p; if (!$("#lc-name").value) $("#lc-name").value = p.split(/[\\/]/).filter(Boolean).pop(); }
+  };
+  $("#lc-add").onclick = async () => {
+    const msg = $("#lc-msg"); msg.textContent = "Reading the folder…";
+    try {
+      const r = await api("/api/local/add", {method: "POST", body: JSON.stringify({path: $("#lc-path").value, name: $("#lc-name").value || null})});
+      toast(`Added ${r.snapshot_id}: ${r.files} files. Press Analyse selected to use it.`); route();
+    } catch (e) { msg.textContent = e.message; }
+  };
+}
 VIEWS.repos = async main => {
-  const [repos, rows] = await Promise.all([api("/api/repos"), api("/api/findings")]);
+  const [repos, rows, localCard] = await Promise.all([api("/api/repos"), api("/api/findings"), localFolderCard()]);
   main.innerHTML = `<h1>Code snapshots</h1><p class="sub">Each ${term("snapshot")} is a local, read-only copy of a repository at the scanned commit. Nothing is downloaded; nothing is changed. Pick the ones to analyse.</p>
     <div class="card"><table class="t"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Snapshot</th><th>Source</th><th>Files</th><th>Commit / branch</th><th>Findings loaded</th></tr></thead><tbody>
     ${repos.map(r => `<tr><td><input type="checkbox" class="pick" value="${esc(r.snapshot_id)}" ${r.findings ? "" : "disabled"} aria-label="Select ${esc(r.snapshot_id)}"></td><td><b>${esc(r.snapshot_id)}</b></td><td><span class="pill">${esc(r.kind)}</span></td><td>${r.files} (${r.java_files} Java)</td><td class="small"><code>${esc((r.commit || "").slice(0, 10) || "-")}</code> ${esc(r.branch || "")}</td><td>${r.findings}</td></tr>`).join("")}
     </tbody></table><div class="row-flex" style="margin-top:10px"><button class="primary" id="an-sel" disabled>Analyse selected</button><span class="small muted" id="sel-n">Nothing selected.</span></div></div>`;
+  main.insertAdjacentHTML("afterbegin", localCard); wireLocalCard();
   const picks = () => $$(".pick:checked").map(x => x.value);
   const update = () => { const n = picks().length; $("#an-sel").disabled = !n; $("#sel-n").textContent = n ? `${n} snapshot(s) selected` : "Nothing selected."; };
   $$(".pick").forEach(x => { x.onchange = update; });

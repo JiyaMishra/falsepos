@@ -149,7 +149,10 @@ class Service:
         for sid in self.ws.registry.ids():
             snap = self.ws.registry.get(sid)
             files = snap.files()
-            out.append({"snapshot_id": sid, "kind": "official" if sid.startswith("CASE-") else "team-created synthetic",
+            from proofpath.localcode import LocalFolderSnapshot
+            kind = ("local folder (this computer)" if isinstance(snap, LocalFolderSnapshot)
+                    else "official" if sid.startswith("CASE-") else "team-created synthetic")
+            out.append({"snapshot_id": sid, "kind": kind,
                         "files": len(files), "java_files": sum(f.endswith(".java") for f in files),
                         "commit": getattr(snap, "commit", None), "branch": getattr(snap, "branch", None),
                         "findings": sum(1 for f in self.findings.values() if f.snapshot_id == sid)})
