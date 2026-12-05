@@ -53,7 +53,8 @@ async function api(path, opts = {}) {
   return data;
 }
 function toast(msg) {
-  const d = document.createElement("div"); d.textContent = msg; $("#toast").append(d);
+  const box = $("#toast"); while (box.children.length >= 2) box.firstChild.remove();
+  const d = document.createElement("div"); d.textContent = msg; box.append(d);
   setTimeout(() => d.remove(), 3500);
 }
 function showError(msg, retry) {

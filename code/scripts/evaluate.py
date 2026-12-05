@@ -58,7 +58,7 @@ def load_labels(path: Path) -> dict[str, str]:
         try:
             import openpyxl
         except ImportError:
-            raise SystemExit("Reading .xlsx needs openpyxl (pip install openpyxl), or save the sheet as CSV.")
+            raise SystemExit("Reading .xlsx needs openpyxl (pip install openpyxl), or save the sheet as CSV.") from None
         ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         return _rows_to_labels(rows[0], rows[1:])

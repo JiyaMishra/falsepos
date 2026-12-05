@@ -47,7 +47,7 @@ def upload(req: UploadRequest):
     try:
         return svc().upload(req.content.lstrip("\ufeff"), req.filename)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 @router.post("/reset")
@@ -87,7 +87,7 @@ def local_add(req: LocalFolderRequest):
         root = validate_local_root(req.path)
         snap = LocalFolderSnapshot(root, name)
     except (UnsafePathError, FileNotFoundError) as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
     if not snap.files():
         raise HTTPException(400, "No readable source or config files were found in that folder.")
     svc().ws.registry.add_snapshot(snap)
@@ -128,7 +128,7 @@ def findings(verdict: Optional[str] = None, severity: Optional[str] = None, cwe:
     try:
         return svc().list(verdict, severity, cwe, app, scan_type, q, review, sort)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 @router.get("/findings/{fid}")
@@ -146,7 +146,7 @@ def code(fid: str, path: str, start: int = 1, end: int = 0):
     except KeyError as e:
         _404(e)
     except UnsafePathError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 class WhatIfRequest(BaseModel):
@@ -163,7 +163,7 @@ def whatif(fid: str, body: WhatIfRequest):
     except KeyError as e:
         _404(e)
     except (UnsafePathError, ValueError) as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from e
 
 
 @router.get("/findings/{fid}/whatif/suggest")
@@ -189,7 +189,7 @@ def review(fid: str, req: ReviewRequest):
         _404(e)
     except ValueError as e:  # pydantic ValidationError is a ValueError: plain message for the UI
         msg = "; ".join(x["msg"].removeprefix("Value error, ") for x in getattr(e, "errors", lambda: [])()) or str(e)
-        raise HTTPException(422, msg)
+        raise HTTPException(422, msg) from e
     return {"review": r.model_dump(mode="json"), "state": svc().review_state(fid)}
 
 

@@ -1,6 +1,5 @@
 """Plan task 2.6: train/test labels for team-made findings."""
 
-from collections import Counter
 
 from proofpath.models import RuleFamily, VerdictLabel
 from proofpath.schemas import PROVENANCE, load_labels
