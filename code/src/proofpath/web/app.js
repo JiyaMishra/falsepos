@@ -49,7 +49,7 @@ async function api(path, opts = {}) {
   try { res = await fetch(path, init); } catch (e) { throw new Error("Cannot reach the ProofPath server. Is it still running?"); }
   const type = res.headers.get("content-type") || "";
   const data = type.includes("json") ? await res.json() : await res.text();
-  if (!res.ok) throw new Error((data && data.detail) ? (Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail) : `Request failed (${res.status})`);
+  if (!res.ok) { const err = new Error((data && data.detail) ? (Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail) : `Request failed (${res.status})`); err.status = res.status; throw err; }
   return data;
 }
 function toast(msg) {
@@ -297,6 +297,36 @@ async function localFolderCard() {
     <p class="small" id="lc-msg" role="status"></p>
     ${st.folders.length ? `<h3>Added from this computer</h3><ul class="small">${st.folders.map(f => `<li><b>${esc(f.snapshot_id)}</b>: ${f.files} files (${f.java_files} Java)${f.commit ? `, commit ${esc(f.commit.slice(0, 8))}` : ", commit unknown"}${f.branch ? ` on ${esc(f.branch)}` : ""}. Skipped ${f.skipped.secret_like} secret-like, ${f.skipped.too_large} too large.</li>`).join("")}</ul>` : ""}</section>`;
 }
+function uploadCodeCard() {
+  return `<section class="card" id="zip-card" style="margin-bottom:14px"><h2>Upload code as a zip</h2>
+    <p class="small muted">Zip one repository and pick it here. It is read in memory only: never saved, never run. Secret-looking files (.env, keys) and build folders are skipped. Limit 30 MB.</p>
+    <div class="row-flex" style="align-items:flex-end"><label class="small">Zip file<br><input type="file" id="zc-file" accept=".zip"></label>
+      <label class="small">Repository name in the findings<br><input id="zc-name" style="padding:6px;border:1px solid var(--line);border-radius:8px" placeholder="same as repository_name"></label>
+      <button class="primary" id="zc-go">Upload code</button></div>
+    <p class="small" id="zc-msg" role="status"></p><div id="zc-prompt"></div></section>`;
+}
+function b64(buf) { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function wireUploadCard() {
+  const card = $("#zip-card"); if (!card) return;
+  $("#zc-file").onchange = () => { const f = $("#zc-file").files[0]; if (f && !$("#zc-name").value) $("#zc-name").value = f.name.replace(/\.zip$/i, ""); };
+  const send = async replace => {
+    const f = $("#zc-file").files[0], msg = $("#zc-msg"); if (!f) { msg.textContent = "Choose a zip file first."; return; }
+    msg.textContent = "Uploading…"; $("#zc-prompt").innerHTML = "";
+    try {
+      const r = await api("/api/code", {method: "POST", body: JSON.stringify({name: $("#zc-name").value.trim(), content_base64: b64(await f.arrayBuffer()), replace})});
+      const n = PPP.uploadNotice(r);
+      msg.textContent = `Loaded ${r.snapshot_id}: ${r.files} files (${r.java_files} Java).${r.replaced ? " Replaced the earlier copy." : ""}`;
+      $("#zc-prompt").innerHTML = `<p>${esc(r.prompt)}</p><div class="row-flex">${n.showPrompt ? `<button class="primary" id="zc-rescan">Re-scan ${n.rescanIds.length} finding(s)</button>` : ""}<button id="zc-notnow">Not now</button></div>`;
+      if ($("#zc-rescan")) $("#zc-rescan").onclick = async () => { await runAnalysis(n.rescanIds); route(); };
+      $("#zc-notnow").onclick = () => route();
+    } catch (e) {
+      if (e.status === 409) { msg.textContent = e.message; $("#zc-prompt").innerHTML = `<div class="row-flex"><button id="zc-replace">Replace</button><button id="zc-cancel">Cancel</button></div>`;
+        $("#zc-replace").onclick = () => send(true); $("#zc-cancel").onclick = () => { $("#zc-prompt").innerHTML = ""; msg.textContent = ""; }; }
+      else msg.textContent = e.message;
+    }
+  };
+  $("#zc-go").onclick = () => send(false);
+}
 function wireLocalCard() {
   const card = $("#local-card"); if (!card) return;
   $$("[data-fill]", card).forEach(b => b.onclick = () => { $("#lc-name").value = b.dataset.fill; });
@@ -318,7 +348,7 @@ VIEWS.repos = async main => {
     <div class="card"><table class="t"><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Snapshot</th><th>Source</th><th>Files</th><th>Commit / branch</th><th>Findings loaded</th></tr></thead><tbody>
     ${repos.map(r => `<tr><td><input type="checkbox" class="pick" value="${esc(r.snapshot_id)}" ${r.findings ? "" : "disabled"} aria-label="Select ${esc(r.snapshot_id)}"></td><td><b>${esc(r.snapshot_id)}</b></td><td><span class="pill">${esc(r.kind)}</span></td><td>${r.files} (${r.java_files} Java)</td><td class="small"><code>${esc((r.commit || "").slice(0, 10) || "-")}</code> ${esc(r.branch || "")}</td><td>${r.findings}</td></tr>`).join("")}
     </tbody></table><div class="row-flex" style="margin-top:10px"><button class="primary" id="an-sel" disabled>Analyse selected</button><span class="small muted" id="sel-n">Nothing selected.</span></div></div>`;
-  main.insertAdjacentHTML("afterbegin", localCard); wireLocalCard();
+  main.insertAdjacentHTML("afterbegin", localCard + uploadCodeCard()); wireLocalCard(); wireUploadCard();
   const picks = () => $$(".pick:checked").map(x => x.value);
   const update = () => { const n = picks().length; $("#an-sel").disabled = !n; $("#sel-n").textContent = n ? `${n} snapshot(s) selected` : "Nothing selected."; };
   $$(".pick").forEach(x => { x.onchange = update; });

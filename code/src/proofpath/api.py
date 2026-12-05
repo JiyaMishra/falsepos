@@ -95,6 +95,38 @@ def local_add(req: LocalFolderRequest):
     return snap.summary()
 
 
+class CodeUpload(BaseModel):
+    name: str
+    content_base64: str
+    replace: bool = False
+
+
+@router.post("/code")
+def upload_code(req: CodeUpload):
+    """Add the source of one repository from a zip. Held in memory; never written or run. Re-scan is only offered, never started."""
+    import base64
+    import binascii
+    from proofpath.uploadcode import MAX_ZIP_BYTES, BadArchiveError, ZipUploadSnapshot
+    name = req.name.strip()
+    if len(req.content_base64) > MAX_ZIP_BYTES * 4 // 3 + 16:
+        raise HTTPException(413, f"The zip is too large (limit {MAX_ZIP_BYTES // 1_000_000} MB).")
+    reg = svc().ws.registry
+    if reg.get(name) is not None and not req.replace:
+        raise HTTPException(409, f"Code named {name!r} is already loaded. Choose Replace to use the new zip instead.")
+    try:
+        snap = ZipUploadSnapshot(name, base64.b64decode(req.content_base64, validate=True))
+    except (binascii.Error, ValueError) as e:
+        raise HTTPException(400, str(e) if isinstance(e, BadArchiveError) else "The upload was not valid base64.") from e
+    replaced = reg.get(name) is not None
+    reg.add_snapshot(snap)
+    svc().ws.forget(name)
+    ids = sorted(f.finding_id for f in svc().findings.values() if f.snapshot_id == name)
+    out = snap.summary() | {"replaced": replaced, "rescan_finding_ids": ids}
+    out["prompt"] = (f"Code for {name} is loaded. Re-scan the {len(ids)} finding(s) that use it?" if ids
+                     else f"Code for {name} is loaded. No findings use it yet.")
+    return out
+
+
 @router.get("/apps")
 def apps():
     return svc().apps()

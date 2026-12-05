@@ -150,7 +150,9 @@ class Service:
             snap = self.ws.registry.get(sid)
             files = snap.files()
             from proofpath.localcode import LocalFolderSnapshot
+            from proofpath.uploadcode import ZipUploadSnapshot
             kind = ("local folder (this computer)" if isinstance(snap, LocalFolderSnapshot)
+                    else "uploaded zip" if isinstance(snap, ZipUploadSnapshot)
                     else "official" if sid.startswith("CASE-") else "team-created synthetic")
             out.append({"snapshot_id": sid, "kind": kind,
                         "files": len(files), "java_files": sum(f.endswith(".java") for f in files),
