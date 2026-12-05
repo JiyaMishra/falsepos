@@ -150,7 +150,7 @@ window.addEventListener("hashchange", route);
 VIEWS.dashboard = async main => {
   const d = await api("/api/dashboard");
   if (!d.total) {
-    setHint("New here? Press the big blue button. It loads practice data and does everything for you.");
+    setHint("New here? Choose Load demo data to see recommendations on practice findings.");
     main.innerHTML = `<section class="card welcome"><h1>Welcome to ProofPath</h1>
       <p class="lead">Security scanners raise alarms, and many turn out to be false alarms. ProofPath checks the code behind each alarm and shows you the evidence, so you can decide in minutes instead of hours. It only recommends: <b>it never closes anything on its own</b>.</p>
       <div class="steps">
