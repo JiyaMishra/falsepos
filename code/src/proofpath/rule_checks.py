@@ -13,10 +13,11 @@ from typing import Iterable, Optional
 from proofpath.artifacts import compare_version, is_test_path, matching_dependencies, parse_affected
 from proofpath.context import Investigation
 from proofpath.callgraph import mkey
-from proofpath.guards import _CONST_COLLECTION, _ENCODER_NAME, _LOOKUP, allowlist_in, relevant_kinds, route_guards
+from proofpath.guards import _ENCODER_NAME, relevant_kinds, route_guards
 from proofpath.javaindex import MethodDecl
 from proofpath.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
 from proofpath.rules import Builder, check
+from proofpath.sqlflow import Origin
 
 SENSITIVE = re.compile(r"password|passwd|pwd|secret|token|apikey|api_key|ssn|card_?number|\bpan\b|iban|cvv|"
                        r"\bpin\b|credential|private_?key|(?:^|_|[a-z])key\b|signing", re.I)
@@ -248,10 +249,6 @@ def _route_location(inv: Investigation, p) -> CodeLocation:
     return L(s.file_path, s.start_line, symbol=p.steps[0].symbol)
 
 
-_SAFE_TYPES = {"int", "long", "short", "byte", "boolean", "double", "float", "Integer", "Long", "Short", "Boolean",
-               "Double", "Float", "LocalDate", "LocalDateTime", "Instant", "UUID"}
-
-
 def _split_args(text: str) -> list[str]:
     out, depth, cur = [], 0, ""
     for ch in text:
@@ -270,78 +267,25 @@ def _split_args(text: str) -> list[str]:
     return out
 
 
-def _sql_concat_vars(inv: Investigation, t: MethodDecl) -> list[tuple[int, str]]:
-    """(line, variable) for each non-constant identifier joined into SQL text in the flagged method."""
-    consts = {f.name for f in inv.index.type_of(t).fields
-              if f.initializer and re.fullmatch(r'\s*"[^"]*"\s*', f.initializer)}
-    out = []
-    for n, x in lines_of(t):
-        for v in re.findall(r'(?:"\s*\+\s*|\.append\(\s*)([A-Za-z_]\w*)', x) + re.findall(r'([A-Za-z_]\w*)\s*\+\s*"', x):
-            if v not in consts and not v[0].isupper() and (n, v) not in out:
-                out.append((n, v))
-    return out
-
-
-def _is_safe_source(inv: Investigation, m: MethodDecl, line: int, expr: str) -> bool:
-    """The expression is a fixed-list lookup, or a call to a method that maps its input through one."""
-    ix = inv.index
-    consts = {f.name for f in ix.type_of(m).fields if f.initializer and _CONST_COLLECTION.search(f.initializer)}
-    if any(h.group(1) in consts for h in _LOOKUP.finditer(expr)):
-        return True
-    for e in ix.callees.get(mkey(m), []):
-        if e.line == line and re.search(rf"\b{re.escape(e.callee.name)}\s*\(", expr) and allowlist_in(ix, e.callee):
-            return True
-    return False
-
-
-def _value_from_allowlist(inv: Investigation, raw, var: str) -> bool:
-    """Follow `var` back along the route: assignments in each method, then the argument passed by the caller."""
-    ix = inv.index
-    k = len(raw.hops) - 1
-    for _ in range(12):
-        m = raw.hops[k]
-        typ = next((p.type for p in m.params if p.name == var), None) or m.locals.get(var)
-        if typ:
-            base = typ.split("<")[0]
-            if base in _SAFE_TYPES or any(t.kind == "enum" for t in ix.types.get(base, [])):
-                return True
-        assign = None
-        for n, x in lines_of(m):
-            a = re.search(rf"\b{re.escape(var)}\s*=\s*(.+?);", x)
-            if a and "==" not in x[a.start():a.end() + 1]:
-                assign = (n, a.group(1).strip())
-        if assign:
-            if _is_safe_source(inv, m, *assign):
-                return True
-            nxt = re.fullmatch(r"([A-Za-z_]\w*)(?:\.\w+\(\))*", assign[1])
-            if not nxt or nxt.group(1) == var:
-                return False
-            var = nxt.group(1)
-            continue
-        idx = next((i for i, p in enumerate(m.params) if p.name == var), None)
-        if idx is None or k == 0:
-            return False
-        caller, line = raw.hops[k - 1], raw.lines[k - 1]
-        text = " ".join(x for n, x in lines_of(caller) if n >= line)
-        call = re.search(rf"\b{re.escape(m.name)}\s*\(", text)
-        if not call:
-            return False
-        args = _split_args(text[call.end():])
-        if idx >= len(args):
-            return False
-        arg = args[idx]
-        if _is_safe_source(inv, caller, line, arg):
-            return True
-        nxt = re.fullmatch(r"([A-Za-z_]\w*)(?:\.\w+\(\))*", arg)
-        if not nxt:
-            return False
-        var, k = nxt.group(1), k - 1
-    return False
+def _sql_trace_complete(inv: Investigation) -> bool:
+    return not inv.paths.truncated and {mkey(q.method) for q in inv.sql_queries} == {mkey(t) for t in inv.targets}
 
 
 @check("FP-SAN-001")
 def allowlist(inv: Investigation, b: Builder) -> None:
     if not need_paths(inv, b):
+        return
+    if inv.cwe == "89":
+        queries = inv.sql_queries
+        mapped = next((q for q in queries if q.value.origin is Origin.MAPPED), None)
+        if mapped and inv.paths.raw and _sql_trace_complete(inv) and all(q.value.origin <= Origin.MAPPED for q in queries):
+            b.require("allowlist_on_every_path", True,
+                      L(mapped.method.file, mapped.call.line, symbol=mapped.method.qualified),
+                      "Every route supplies SQL text from literals or fixed server-side choices", R.DATA_FLOW)
+        for q in queries:
+            if q.value.raw_fallback:
+                b.contradict("raw_value_fallback", L(q.method.file, q.call.line, symbol=q.method.qualified),
+                             "The fixed lookup falls back to request data that reaches the SQL text.", R.DATA_FLOW)
         return
     every, g, missing = _guard_on_every_path(inv, GuardKind.ALLOWLIST)
     n = len(inv.paths.paths)
@@ -363,55 +307,30 @@ def allowlist(inv: Investigation, b: Builder) -> None:
                     b.contradict("raw_value_fallback", L(m.file, hit[0], symbol=m.qualified),
                                  f"{m.qualified} line {hit[0]} falls back to the raw input when it is not in the list: "
                                  f"{hit[1].strip()}", R.CONTROL_INSUFFICIENT, hit[1].strip())
-    t = target(inv)
-    if every and t is not None and first(lines_of(t), SQL_TEXT.pattern, re.I):
-        for raw in inv.paths.raw:
-            for n, var in _sql_concat_vars(inv, t):
-                if not _value_from_allowlist(inv, raw, var):
-                    b.contradict("concatenated_value_not_allowlisted", L(t.file, n, symbol=t.qualified),
-                                 f"Line {n} joins {var} into the SQL text, and {var} does not come from the fixed-list "
-                                 f"lookup on route {raw.entry.label}; the allowlist protects a different value.",
-                                 R.CONTROL_MISSING, var)
-                    break
-
-
-SQL = SQL_TEXT = re.compile(r'"[^"]*\b(SELECT|INSERT|UPDATE|DELETE|MERGE)\b[^"]*"', re.I)
-
-
 @check("FP-SAN-002")
 def bind_parameters(inv: Investigation, b: Builder) -> None:
-    t = target(inv)
-    if t is None:
-        b.need("The method that builds the query.")
+    if not need_paths(inv, b):
         return
-    body = lines_of(t)
-    consts = {f.name for f in inv.index.type_of(t).fields
-              if f.initializer and re.fullmatch(r'\s*"[^"]*"\s*', f.initializer)}
-    sql = first(body, SQL.pattern, re.I)
-    if not sql:  # query text kept in a constant field
-        for f in inv.index.type_of(t).fields:
-            if f.initializer and SQL.search(f.initializer) and re.search(rf"\b{f.name}\b", t.body) and \
-                    not re.search(r'\+\s*[a-z]\w*', f.initializer):
-                sql = (f.line, f.initializer)
-                break
-    concat = [(n, x) for n, x in body if (re.search(r'"\s*\+\s*([A-Za-z_]\w*)', x) or
-                                          re.search(r'([A-Za-z_][\w.()]*)\s*\+\s*"', x) or
-                                          re.search(r"String\.format|\.formatted\(|\.append\(", x))]
-    concat = [(n, x) for n, x in concat
-              if any(v not in consts for v in re.findall(r'(?:"\s*\+\s*|\.append\(\s*)([A-Za-z_]\w*)', x) +
-                     re.findall(r'([A-Za-z_]\w*)\s*\+\s*"', x)) or "format" in x]
-    b.require("constant_sql", bool(sql) and not concat, L(t.file, sql[0] if sql else t.decl_line, symbol=t.qualified),
-              f"The SQL text at line {sql[0]} is a fixed string; no user value is joined into it." if sql and not concat
-              else ("No SQL text was found in the flagged method." if not sql else "The SQL text is built at runtime."),
-              R.CONTROL_PRESENT, sql[1].strip() if sql else "")
-    bound = sql and re.search(r"\?|:\w+", sql[1]) and first(body, r"\.(set(String|Long|Int|Object|Parameter)|query|"
-                                                                  r"update|queryFor\w*|addValue|bind)\(")
-    b.require("values_bound", bool(bound), L(t.file, bound[0], symbol=t.qualified) if bound else None,
-              f"Values are passed separately as bind parameters (line {bound[0]})." if bound else
-              "No bind parameters (? or :name) were found.", R.CONTROL_PRESENT, bound[1].strip() if bound else "")
-    for n, x in concat:
-        b.contradict("concatenation_in_sql", L(t.file, n, symbol=t.qualified),
-                     f"Line {n} builds the query text from a variable: {x.strip()[:100]}", R.CONTROL_MISSING, x.strip())
+    queries = inv.sql_queries
+    if not queries:
+        b.need("The SQL execution call and the implementation that supplies its query text and bind values.")
+        return
+    first_query = queries[0]
+    loc = L(first_query.method.file, first_query.call.line, symbol=first_query.method.qualified)
+    fixed = _sql_trace_complete(inv) and all(q.value.origin is Origin.LITERAL for q in queries)
+    bound = all(q.value.placeholder and q.bound for q in queries)
+    b.require("constant_sql", fixed, loc, "The SQL argument is assembled only from fixed text", R.DATA_FLOW)
+    b.require("values_bound", bound, loc, "The query API receives values separately from SQL placeholders", R.DATA_FLOW)
+    for q in queries:
+        loc = L(q.method.file, q.call.line, symbol=q.method.qualified)
+        if q.value.origin is Origin.REQUEST:
+            b.contradict("request_value_in_sql", loc, f"Request data reaches the SQL text on {q.route}.", R.DATA_FLOW)
+        elif q.value.origin is Origin.UNKNOWN:
+            loc = L(q.method.file, max(q.value.lines, default=q.call.line), symbol=q.method.qualified)
+            if q.route:
+                b.need(f"The origin of the SQL argument passed to {q.call.name} at {q.method.file}:{q.call.line}.")
+            b.contradict("concatenation_in_sql", loc,
+                         "The query text could not be resolved to fixed text or bound values.", R.DATA_FLOW)
 
 
 @check("FP-SAN-003")

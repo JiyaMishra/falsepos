@@ -19,7 +19,8 @@ from proofpath.schemas import FpConfig, RefConfig
 PATHLESS_CWES = {"798", "259", "321", "1395", "1104", "937", "209", "215", "489", "200", "532", "312", "434"}
 # Disqualifiers that mark missing knowledge rather than evidence that the finding is real.
 UNCERTAIN = {"profile_unknown", "property_unset", "managed_elsewhere", "transitive_possible", "unresolved_callers",
-             "unknown_sanitizer", "guard_implementation_missing", "conditional_rule", "public_library_api"}
+             "unknown_sanitizer", "guard_implementation_missing", "conditional_rule", "public_library_api",
+             "concatenation_in_sql"}
 # A contradiction that another rule's clean match explains (e.g. concatenating an allowlisted column).
 EXPLAINED_BY = {"concatenation_in_sql": "FP-SAN-001"}
 GUARD_STRENGTH = {GuardStatus.PRESENT: 1.0, GuardStatus.INSUFFICIENT: 0.3, GuardStatus.UNKNOWN: 0.2}
@@ -70,6 +71,10 @@ class Signals:
     def affected_production_version(self) -> Optional[Evidence]:
         return next((c for r in self.rules if r.rule_id == "FP-DEP-001"
                      for c in r.contradictions if c.rule_ref == "version_matches"), None)
+
+    def request_value_in_sql(self) -> Optional[Evidence]:
+        return next((c for r in self.rules if r.rule_id == "FP-SAN-002"
+                     for c in r.contradictions if c.rule_ref == "request_value_in_sql"), None)
 
     def sink_protected(self) -> bool:
         return any(self.clean(r) for r in self.rules if r.family is RuleFamily.SANITIZED_INPUT) or self.not_deployed()

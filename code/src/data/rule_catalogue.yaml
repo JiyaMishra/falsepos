@@ -98,8 +98,6 @@ rules:
         description: The lookup returns the caller's input when no key matches.
       - id: path_without_allowlist
         description: At least one path reaches the sink without going through the allowlist.
-      - id: concatenated_value_not_allowlisted
-        description: A value joined into the SQL text is not the output of the allowlist lookup (the allowlist checks a different value).
     assumptions:
       - The allowlist collection is not modified at runtime.
     weights: {support: 30, contradiction: 30}
@@ -111,12 +109,14 @@ rules:
     applies_to_cwe: ["89"]
     required_evidence:
       - id: constant_sql
-        description: The SQL argument at the sink is a string literal or a static final constant.
+        description: The SQL argument at the execution call is composed only of fixed text.
       - id: values_bound
-        description: Untrusted values are passed as bind arguments matching ? placeholders.
+        description: The query uses placeholders and accepts values as separate bind arguments.
     disqualifying_evidence:
       - id: concatenation_in_sql
-        description: Any non-constant value is concatenated into the SQL text, even alongside bound values.
+        description: The SQL text includes a value whose origin could not be resolved.
+      - id: request_value_in_sql
+        description: A value traced from a request entry point reaches the SQL text directly.
     assumptions:
       - The JDBC driver performs standard parameter binding.
     weights: {support: 30, contradiction: 35}

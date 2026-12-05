@@ -56,6 +56,11 @@ class Investigation:
         lines = self.file_text.splitlines()
         return "\n".join(lines[self.start - 1:self.end]) if self.start else ""
 
+    @cached_property
+    def sql_queries(self):
+        from proofpath.sqlflow import trace_queries
+        return trace_queries(self)
+
     @property
     def targets(self) -> list[MethodDecl]:
         return self.paths.targets if self.paths else []

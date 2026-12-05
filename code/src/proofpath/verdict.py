@@ -27,6 +27,8 @@ def valid_proof(s: Signals) -> Optional[str]:
     """Concrete proof the finding is real: a fully resolved unguarded route, or (for weaknesses
     decided by rule evidence) contradicting evidence with nothing supporting the false-positive idea."""
     if not s.pathless:
+        if s.cwe == "89" and any(r.rule_id == "FP-SAN-002" and r.missing_information for r in s.rules):
+            return None
         return "unguarded_route" if s.unguarded() else None
     return "contradicted" if s.contradictions(hard_only=True) and not s.supporting() else None
 
@@ -34,6 +36,8 @@ def valid_proof(s: Signals) -> Optional[str]:
 def classify(s: Signals, fp: ScoreBreakdown, ref: ScoreBreakdown, th: FpThresholds) -> Decision:
     if s.affected_production_version():
         return Decision(VerdictLabel.LIKELY_VALID, False, "affected_production_version")
+    if s.request_value_in_sql() and not (s.not_deployed() or s.proven_unreachable()):
+        return Decision(VerdictLabel.LIKELY_VALID, False, "request_value_in_sql")
     if fp.total >= th.guard.high_fp_confidence and ref.total < th.guard.low_reference_score:
         return Decision(VerdictLabel.NEEDS_MANUAL_REVIEW, True, "guard")
     lfp = th.likely_false_positive
@@ -85,8 +89,9 @@ def proof_text(s: Signals, d: Decision) -> str:
             return f"{r.rule_id}: {r.summary}"
         return f"{best.rule_id}: " + "; ".join(f"{e.explanation} ({_where(e.location)})" for e in best.evidence)
     if d.label is VerdictLabel.LIKELY_VALID:
-        if d.basis == "affected_production_version":
-            evidence = s.affected_production_version()
+        if d.basis in ("affected_production_version", "request_value_in_sql"):
+            evidence = (s.affected_production_version() if d.basis == "affected_production_version"
+                        else s.request_value_in_sql())
             return f"{evidence.explanation} ({_where(evidence.location)})"
         if d.basis == "unguarded_route":
             p = s.unguarded()[0]
@@ -135,6 +140,8 @@ def why_sentence(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdow
                 q.status is PathStatus.GUARDED for q in s.paths) else ".")
     if d.basis == "affected_production_version":
         return s.affected_production_version().explanation
+    if d.basis == "request_value_in_sql":
+        return s.request_value_in_sql().explanation
     if d.basis in ("contradicted", "low_confidence"):
         con = s.contradictions(hard_only=True) or s.contradictions()
         return (con[0][2].rstrip(".") + ", and nothing found supports the false-positive idea.") if con else \
@@ -248,6 +255,9 @@ def what_would_flip(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreak
         rules = _without(s.rules, lambda c: c != evidence)
         return flip(f"Evidence that the affected version at {_where(evidence.location)} is absent from the "
                     "production build", rules=rules)
+    if d.basis == "request_value_in_sql":
+        return flip("Evidence that the query binds the request value separately",
+                    rules=_without(s.rules, lambda c: c.rule_ref != "request_value_in_sql"))
     if d.basis == "unguarded_route":
         bad = s.unguarded()
         starts = {(p.steps[0].location.file_path, p.steps[0].location.start_line) for p in bad}
