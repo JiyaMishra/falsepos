@@ -272,7 +272,7 @@ class Service:
             "guard_triggered": sum(1 for r in rows if r["guard_triggered"]),
             "duplicates": sum(1 for r in rows if r["duplicate_of"]),
             "awaiting_review": sum(1 for r in rows if r["review"]["status"] == "awaiting review"),
-            "queue": [r for r in rows if r["review"]["status"] != "reviewed"][:10],
+            "queue": [r for r in rows if r["review"]["status"] != "reviewed"],
             "time_saved_estimate": {"is_estimate": True, "minutes_manual": manual, "minutes_with_proofpath": assisted,
                                     "hours_saved": round((manual - assisted) / 60, 1), **ESTIMATE},
             "load_errors": list(self.load_errors),
