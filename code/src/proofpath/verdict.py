@@ -96,8 +96,8 @@ def proof_text(s: Signals, d: Decision) -> str:
         if d.basis == "unguarded_route":
             p = s.unguarded()[0]
             chain = " → ".join(f"{st.symbol} ({_where(st.location)})" for st in p.steps)
-            return f"Unguarded route {p.entry_point}: {chain}. Nothing on this route checks access before the " \
-                   f"flagged line."
+            return f"Unguarded route {p.entry_point}: {chain}. No effective check for the reported weakness " \
+                   f"was verified before the flagged line."
         con = s.contradictions()
         return "Evidence against a false positive: " + "; ".join(f"{why} ({f.rsplit('/', 1)[-1]}:{n})"
                                                                for f, n, why in con[:3])
@@ -135,7 +135,7 @@ def why_sentence(s: Signals, d: Decision, fp: ScoreBreakdown, ref: ScoreBreakdow
         if mismatch:
             return f"The route {p.entry_point} reaches the flagged code without authorization for this record. {mismatch}"
         others = len(s.paths) - 1
-        return f"The route {p.entry_point} reaches the flagged code with no check" + \
+        return f"The route {p.entry_point} reaches the flagged code without a verified effective check" + \
             (f", even though {others} other route(s) are checked." if others and any(
                 q.status is PathStatus.GUARDED for q in s.paths) else ".")
     if d.basis == "affected_production_version":

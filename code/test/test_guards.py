@@ -1,11 +1,11 @@
 """Plan task 5.2: guard detection per path, each source on a small inline fixture."""
 
 import pytest
-from fixtures import Mem
+from fixtures import Mem, investigate
 
 from proofpath.artifacts import scan_artifacts
 from proofpath.callgraph import build_index
-from proofpath.models import GuardKind, GuardStatus, PathStatus
+from proofpath.models import GuardKind, GuardStatus, PathStatus, VerdictLabel
 from proofpath.paths import analyse_paths
 
 CTRL = """package a;
@@ -44,6 +44,41 @@ def test_policy_checks_the_same_record_through_a_local_alias():
              "Policy.java": POLICY})
     assert p.status is PathStatus.GUARDED
     assert "record selected by id" in p.guards[0].reason
+
+
+@pytest.mark.parametrize("method", ["resolve", "requireLogin"])
+def test_resolving_identity_does_not_authorize_the_selected_record(method):
+    from proofpath.verdict import analyse
+
+    resolver = """package a;
+class Resolver {
+  Object resolve() {
+    Object user = context.getAuthentication();
+    if (user == null) { throw new AccessDeniedException("no user"); }
+    return user;
+  }
+}"""
+    files = {"Api.java": CTRL.format(ann="", verb="go"), "Repo.java": REPO,
+             "Resolver.java": resolver.replace("resolve()", f"{method}()"),
+             "Svc.java": svc(f"    resolver.{method}();\n    repo.write(id, v);", "  private final Resolver resolver;\n")}
+    inv, ws = investigate(files, "Repo.java", 4)
+    result = analyse(ws, inv.finding).verdict
+    assert result.label is not VerdictLabel.LIKELY_FALSE_POSITIVE
+    assert not any(g.kind is GuardKind.AUTHORIZATION and g.status is GuardStatus.PRESENT
+                   for p in result.paths for g in p.guards)
+
+
+@pytest.mark.parametrize(("negation", "status"), [("!", PathStatus.GUARDED), ("", PathStatus.UNGUARDED)])
+def test_role_gate_must_deny_when_the_required_role_is_missing(negation, status):
+    policy = f'''package a;
+class Policy {{
+  void requireRole() {{
+    if ({negation}caller.hasRole("APP_READER")) {{ throw new AccessDeniedException("denied"); }}
+  }}
+}}'''
+    p = run({"Svc.java": svc("    policy.requireRole();\n    repo.write(id, v);", "  private final Policy policy;\n"),
+             "Policy.java": policy})
+    assert p.status is status
 
 
 def test_policy_on_different_record_does_not_guard_flagged_access():

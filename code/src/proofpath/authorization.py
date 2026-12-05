@@ -20,6 +20,13 @@ _RECORD_ACCESS = re.compile(r"^(?:find|read|load|delete|remove|replace|update|wr
 _LOOKUP = re.compile(r"(?P<owner>(?:this\.)?[\w$]+)\s*\.\s*"
                      r"(?:findById|findHeader|findForUpdate|getReferenceById)\s*"
                      r"\(\s*(?P<key>[\w$]+)\s*\)(?:\s*\.\s*orElseThrow\s*\(.*\))?$", re.S)
+_ROLE_TEST = re.compile(
+    r"(?:\w+\s*!=\s*null\s*&&\s*)?(?:[\w$.]+\.)?(?:"
+    r"(?:has(?:Any)?(?:Role|Authority)|isUserInRole)\s*\([^()]*\)|"
+    r"getAuthorities\s*\(\s*\)\s*\.\s*stream\s*\(\s*\)\s*\.\s*anyMatch\s*\(\s*"
+    r"\w+\s*->\s*[\w$.]+\.equals\(\s*\w+\.getAuthority\(\s*\)\s*\)\s*\))")
+_DENY_IF = re.compile(r"\bif\s*\(([^;{}]+)\)\s*\{?\s*throw\s+new\s+"
+                      r"(?:[\w.]+\.)?(?:AccessDeniedException|ForbiddenException)\b")
 
 
 @dataclass(frozen=True)
@@ -141,11 +148,21 @@ def statement_reaches_step(method: MethodDecl, statement_line: int, step_line: i
 
 def policy_scope(edge: Edge, scope: ResourceScope) -> tuple[GuardStatus, str]:
     """Check that an object-scoped policy protects this path's record selectors."""
-    indices = [i for i, param in enumerate(edge.callee.params) if _resource_parameter(param)]
-    if not indices:
-        return GuardStatus.PRESENT, ""  # operation-wide authorization, such as an admin role
     guard = edge.callee.qualified
     body = strip_code(edge.callee.body).partition("{")[2]
+    indices = [i for i, param in enumerate(edge.callee.params) if _resource_parameter(param)]
+    if not indices:
+        for denied in _DENY_IF.finditer(body):
+            condition = denied[1].strip()
+            if condition.startswith("!") and _ROLE_TEST.fullmatch(condition[1:].strip()):
+                return GuardStatus.PRESENT, "The denial checks an operation-wide role or permission."
+            allowed = re.fullmatch(r"!\s*(\w+)", condition)
+            if allowed:
+                assignment = rf"\b{re.escape(allowed[1])}\s*=(?!=)\s*([^;]+);"
+                values = re.findall(assignment, body[:denied.start()])
+                if len(values) == 1 and _ROLE_TEST.fullmatch(values[0].strip()):
+                    return GuardStatus.PRESENT, "The denial checks an operation-wide role or permission."
+        return GuardStatus.INSUFFICIENT, f"{guard} can deny access without proving permission for this operation or record."
     used = set(re.findall(_IDENTIFIER, body))
     indices = [i for i in indices if edge.callee.params[i].name in used]
     if not indices:

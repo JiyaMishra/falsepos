@@ -15,12 +15,14 @@ from proofpath.context import Investigation
 from proofpath.callgraph import mkey
 from proofpath.guards import _ENCODER_NAME, relevant_kinds, route_guards
 from proofpath.javaindex import MethodDecl
+from proofpath.log_output import redacted_output
 from proofpath.models import CodeLocation, Evidence, EvidenceRole as R, GuardKind, GuardStatus, PathStatus, Stance
 from proofpath.rules import Builder, check
 from proofpath.sqlflow import Origin
 
 SENSITIVE = re.compile(r"password|passwd|pwd|secret|token|apikey|api_key|ssn|card_?number|\bpan\b|iban|cvv|"
                        r"\bpin\b|credential|private_?key|(?:^|_|[a-z])key\b|signing", re.I)
+LOG_SENSITIVE = re.compile(SENSITIVE.pattern + r"|e_?mail|account_?number", re.I)
 NUMERIC = {"int", "long", "short", "byte", "double", "float", "boolean", "Integer", "Long", "Short", "Double",
            "Float", "Boolean", "BigDecimal", "BigInteger", "UUID", "LocalDate", "LocalDateTime", "Instant"}
 FRAMEWORK_TRIGGERS = {"Scheduled", "EventListener", "KafkaListener", "RabbitListener", "JmsListener", "SqsListener",
@@ -514,18 +516,21 @@ def masked_logging(inv: Investigation, b: Builder) -> None:
     for v, ty in types.items():
         decl = type_decl(inv, (ty or "").split("<")[0])
         ts = next((m for m in decl.methods if m.name == "toString"), None) if decl else None
-        if ts and re.search(r"\*{3}|mask|redact|REDACTED", ts.body, re.I):
-            masked.append((v, decl, ts))
+        if ts:
+            if redacted_output(inv.index, ts, LOG_SENSITIVE, NUMERIC | {"String"}):
+                masked.append((decl, ts))
+            else:
+                b.need(f"Verify that every sensitive field is redacted or omitted in {ts.qualified}().")
         elif ty and decl is None and ty[:1].isupper() and ty not in ("String", "Object"):
             b.need(f"The source of {ty} (to see what its toString() prints).")
-    v0 = masked[0] if masked else None
-    b.require("masking_tostring", bool(masked) and len(masked) == len(variables),
-              L(v0[2].file, v0[2].decl_line, symbol=v0[2].qualified) if v0 else None,
-              f"{v0[1].name}.toString() masks its sensitive fields, and the log line prints the object, not the fields."
-              if v0 else "The logged values are not objects whose toString() masks sensitive data.", R.CONTROL_PRESENT,
-              v0[2].qualified if v0 else "")
+    v0 = masked[0] if masked and len(masked) == len(variables) else None
+    b.require("masking_tostring", v0 is not None,
+              L(v0[1].file, v0[1].decl_line, symbol=v0[1].qualified) if v0 else None,
+              f"{v0[0].name}.toString() redacts or omits every sensitive field in its logged output."
+              if v0 else "Complete redaction could not be verified for the logged object.", R.CONTROL_PRESENT,
+              v0[1].qualified if v0 else "")
     for m in re.finditer(r"\b(\w+)\.(\w+)\(\)", args):
-        if SENSITIVE.search(m.group(2)):
+        if LOG_SENSITIVE.search(m.group(2)):
             b.contradict("field_logged_directly", L(t.file, n, symbol=t.qualified),
                          f"Line {n} logs {m.group(0)} directly, bypassing any masking in toString().",
                          R.CONTROL_MISSING, m.group(0))

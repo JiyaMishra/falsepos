@@ -1,6 +1,7 @@
 """Plan tasks 5.3/5.4: each rule family on small inline fixtures, with its contradicting evidence."""
 
-from fixtures import rule
+import pytest
+from fixtures import investigate, rule
 
 from proofpath.models import Stance
 
@@ -233,6 +234,32 @@ def test_masked_logging():
     bad = rule({"Account.java": LOG, "L.java": LOGGER % "acct, acct.getPassword()"}, "L.java", 4, cwe="532",
                rule_id="FP-SAN-005")
     assert "field_logged_directly" in bad.disqualifiers_found
+
+
+@pytest.mark.parametrize("display", [
+    'return "card=" + cardNumber + ", email=****";',
+    'return "card=****, email=" + email;',
+    'if (cardNumber == null) return "redacted"; return cardNumber;',
+    'return "redacted card=" + redact(cardNumber);',
+])
+def test_incomplete_object_redaction_requires_manual_review(display):
+    from proofpath.models import VerdictLabel
+    from proofpath.verdict import analyse
+
+    account = """package a;
+class Account {
+  String cardNumber;
+  String email;
+  public String toString() { %s }
+  private String redact(String value) { return value; }
+}""" % display
+    reachable_logger = (LOGGER % "acct").replace("  void go", "  @Scheduled\n  void go")
+    inv, ws = investigate({"Account.java": account, "L.java": reachable_logger}, "L.java", 5, cwe="532")
+    verdict = analyse(ws, inv.finding).verdict
+    masking = next(rule for rule in verdict.rule_results if rule.rule_id == "FP-SAN-005")
+    assert not masking.matched
+    assert verdict.label is VerdictLabel.NEEDS_MANUAL_REVIEW
+    assert any("Account.toString" in gap for gap in verdict.missing_information)
 
 
 UP = """package a;
