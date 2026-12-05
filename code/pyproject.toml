@@ -56,8 +56,18 @@ line-length = 120
 target-version = "py312"
 src = ["src", "test", "scripts"]
 # Shipped sample data and the browser UI are not Python we lint.
-# test/test_ui.py belongs to the UI work stream and is left as its owner wrote it.
-extend-exclude = ["src/data", "src/proofpath/web", "test/test_ui.py"]
+# The UI and its tests belong to the UI work stream and are left as their owner wrote them.
+extend-exclude = [
+    "src/data",
+    "src/proofpath/web",
+    "test/test_ui.py",
+    "test/test_checkflow.py",
+    "test/test_demo_labels.py",
+    "test/test_factor_dropdowns.py",
+    "test/test_journey.py",
+    "test/test_pagination.py",
+    "test/test_panels.py",
+]
 
 [tool.ruff.lint]
 select = [
