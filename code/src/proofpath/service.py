@@ -13,11 +13,13 @@ from typing import Optional
 
 from proofpath.audit import AuditLog
 from proofpath.context import Workspace, load_all_findings
+from proofpath.datapaths import official_zip
 from proofpath.enrich import app_lookup
-from proofpath.ingest import LoadResult, flag_duplicates, load_text
+from proofpath.ingest import LoadResult, flag_duplicates, load_scanner_rules, load_text
 from datetime import datetime, timezone
 
 from proofpath.models import Finding, Review, ReviewAction, Severity, VerdictLabel
+from proofpath.repos import locate
 from proofpath.verdict import Analysis, analyse
 
 # Time-saved estimate (F6). Clearly labelled as an estimate everywhere it is shown.
@@ -178,14 +180,18 @@ class Service:
     def row(self, f: Finding) -> dict:
         a = self.analyses.get(f.finding_id)
         v = a.verdict if a else None
+        review = self.review_state(f.finding_id)
+        running = any(j.status == "running" and j.current == f.finding_id for j in tuple(self.jobs.values()))
+        status = "in progress" if running else review["status"] if v else "not started"
         return {"finding_id": f.finding_id, "title": f.title, "cwe": f.cwe, "severity": f.severity.value,
                 "scan_type": f.scan_type, "application_id": f.application_id, "repository": f.repository_name,
+                "category": f.category, "scanner_confidence": f.scanner_confidence, "file_path": f.file_path,
                 "snapshot_id": f.snapshot_id, "location": f"{f.file_path}:{f.line_number}" if f.line_number
                 else f.file_path, "source": f.source.value, "duplicate_of": f.duplicate_of,
                 "verdict": v.label.value if v else None, "verdict_label": v.label.plain_label if v else "Not analysed",
                 "colour": v.label.colour if v else "grey", "fp_confidence": v.fp_confidence.total if v else None,
                 "reference": v.reference.total if v else None, "guard_triggered": v.guard_triggered if v else False,
-                "why": v.why if v else None, "review": self.review_state(f.finding_id), "risk": self.risk(f)}
+                "why": v.why if v else None, "review": review, "investigation_status": status, "risk": self.risk(f)}
 
     def risk(self, f: Finding) -> float:
         """Risk-aware queue (F25): severity x uncertainty. Unanalysed items count as fully uncertain."""
@@ -278,17 +284,38 @@ class Service:
             "load_errors": list(self.load_errors),
         }
 
-    def detail(self, fid: str) -> dict:
-        a = self.analysis(fid)
+    def detail(self, fid: str, analyse_if_missing: bool = True) -> dict:
+        finding = self.findings[fid]
+        a = self.analysis(fid) if analyse_if_missing else self.analyses.get(fid)
+        location = a.investigation.location if a else locate(finding, self.ws.registry)
+        rule = load_scanner_rules(official_zip()).get(finding.scanner_rule_id) if finding.scanner_rule_id else None
+        metadata = {
+            "finding": finding.model_dump(mode="json"),
+            "row": self.row(finding),
+            "location": {"message": location.message, "in_range": location.in_range,
+                         "lines": [{"n": n, "text": t, "flagged": fl} for n, t, fl in location.lines]},
+            "scanner_rule": None,
+            "review": self.review_state(fid),
+        }
+        if rule is not None and (not finding.cwe or str(rule["cwe"]) == finding.cwe):
+            metadata["scanner_rule"] = {
+                "id": rule["rule_id"],
+                "name": rule["rule_name"],
+                "cwe_name": rule["cwe_name"],
+                "cwe_description": rule["cwe_description"],
+                "severity": rule["severity"],
+                "detection": rule["what_the_rule_detects"],
+                "confidence_meaning": rule["confidence_levels"].get((finding.scanner_confidence or "").strip().lower()),
+                "known_limitations": rule["known_limitations"],
+            }
+        if a is None:
+            return metadata | {"verdict": None}
         inv = a.investigation
         return {
-            "finding": inv.finding.model_dump(mode="json"),
-            "row": self.row(inv.finding),
+            **metadata,
             "context": inv.enriched.context.model_dump(mode="json") if inv.enriched.context else None,
             "context_missing": inv.enriched.context.missing_fields() if inv.enriched.context else ["inventory record"],
             "verification": inv.enriched.verification.model_dump(mode="json"),
-            "location": {"message": inv.location.message, "in_range": inv.location.in_range,
-                         "lines": [{"n": n, "text": t, "flagged": fl} for n, t, fl in inv.location.lines]},
             "target_note": inv.paths.target_note if inv.paths else inv.location.message,
             "dead_ends": inv.paths.dead_ends if inv.paths else [],
             "verdict": a.verdict.model_dump(mode="json"),
@@ -296,7 +323,6 @@ class Service:
             "history": [h.__dict__ | {"disposition": h.disposition.value} for h in a.history
                         if h.relation != "NOT_APPLICABLE"],
             "pathless": a.signals.pathless,
-            "review": self.review_state(fid),
         }
 
     def whatif(self, fid: str, path: str, content: str, actor: str = "demo") -> dict:

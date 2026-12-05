@@ -111,6 +111,21 @@ async function runAnalysis(ids) {
     toast(`Analysed ${job.total} finding(s).`);
   } catch (e) { closeModal(); showError(e.message, () => runAnalysis(ids)); throw e; }
 }
+function wireFindingAnalysis(root) {
+  $$("[data-analyse-finding]", root).forEach(button => {
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await runAnalysis([button.dataset.analyseFinding]);
+        await route();
+      } catch (error) {
+        showError(error.message, () => button.click());
+      } finally {
+        button.disabled = false;
+      }
+    };
+  });
+}
 async function loadDemo() {
   try {
     const r = await api("/api/demo", {method: "POST"});
@@ -552,6 +567,15 @@ VIEWS.repos = async main => {
 
 /* ---------------------------------------------------------------- 8.3 workbench (F5, F25) */
 const FILTERS = ["verdict", "severity", "cwe", "app", "scan_type", "review", "q", "sort"];
+const INVESTIGATION_STATUS = {
+  "not started": "Not started", "in progress": "In progress", "awaiting review": "Awaiting review",
+  "needs further review": "Further review requested", reviewed: "Reviewed",
+};
+function findingAnalysisButton(row) {
+  const label = row.verdict ? "Re-analyse" : "Analyse";
+  return `<button class="small" data-analyse-finding="${esc(row.finding_id)}" aria-label="${label} ${esc(row.finding_id)}"
+    ${row.investigation_status === "in progress" ? "disabled" : ""}>${label}</button>`;
+}
 let wbSel = 0;
 VIEWS.workbench = async main => {
   const p = route.params, all = await api("/api/findings");
@@ -572,20 +596,24 @@ VIEWS.workbench = async main => {
       {"awaiting review": "Sign-off pending", "needs further review": "Further review requested", "reviewed": "Reviewed"})}
     <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk (severity × uncertainty)"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <button class="ghost" id="wb-clear">Clear filters</button></div>
-  ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>${term("CWE")}</th><th>Severity</th><th>Recommendation</th>
-    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Analyst status</th></tr></thead><tbody>
+  ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>Action</th><th>${term("CWE")}</th><th>Source</th><th>Severity</th><th>Scanner confidence</th><th>Recommendation</th>
+    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Investigation status</th><th>Final disposition</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="row" data-id="${esc(r.finding_id)}" tabindex="-1"><td><b>${esc(r.finding_id)}</b>${r.duplicate_of ? ` <span class="pill" title="Same weakness, file and lines as ${esc(r.duplicate_of)}">duplicate</span>` : ""}<br>
       <span class="small">${esc(r.title || "")}</span><br><span class="small muted">${esc(r.why || "")}</span></td>
-      <td>${esc(r.cwe || "")}</td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
+      <td>${findingAnalysisButton(r)}</td><td>${esc(r.cwe || "")}${r.category ? `<br><span class="small muted">${esc(r.category)}</span>` : ""}</td>
+      <td class="small">${esc(r.repository || "–")}${r.file_path ? `<br><code>${esc(r.file_path.split("/").pop())}</code>` : ""}</td>
+      <td>${sev(r.severity)}</td><td>${esc(r.scanner_confidence || "–")}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
       <td>${r.fp_confidence == null ? "–" : `<button class="ghost num" data-explain="fp_confidence" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.fp_confidence}</button>`}</td>
       <td>${r.reference == null ? "–" : `<button class="ghost num" data-explain="reference" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.reference}</button>`}</td><td>${r.risk}</td>
-      <td class="small">${r.review.status === "awaiting review" ? "Sign-off pending" : esc(r.review.status)}${r.review.final_label ? `<br>${badge(r.review.final_label)}` : ""}</td></tr>`).join("")}
+      <td class="small">${INVESTIGATION_STATUS[r.investigation_status]}</td>
+      <td>${r.review.final_label ? badge(r.review.final_label) : "–"}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="card empty"><div class="big">No findings match these filters</div><button id="wb-clear2">Clear filters</button></div>`}`;
   const go = () => { const q = new URLSearchParams(); $$("[data-f]", main).forEach(el => { if (el.value) q.set(el.dataset.f, el.value); }); location.hash = `#/workbench?${q}`; };
   $$("select[data-f]", main).forEach(el => { el.onchange = go; });
   $("#wb-q").onkeydown = e => { if (e.key === "Enter") go(); };
   [$("#wb-clear"), $("#wb-clear2")].forEach(b => { if (b) b.onclick = () => { location.hash = "#/workbench"; }; });
   openRows(main);
+  wireFindingAnalysis(main);
   wbSel = Math.min(wbSel, rows.length - 1);
   highlight();
 };
@@ -611,9 +639,10 @@ document.addEventListener("keydown", e => {
   }
   if (e.key === "Escape") { closePop(); closeModal(); return; }
   if (e.key === "?") { showKeys(); return; }
+  if (e.target.closest("button, a, summary")) return;
   const view = (location.hash.replace(/^#\/?/, "") || "dashboard").split(/[/?]/)[0];
   if (view === "workbench" && workbenchKeys(e)) { e.preventDefault(); return; }
-  if (view === "finding" && typeof findingKeys === "function" && findingKeys(e)) e.preventDefault();
+  if (view === "finding" && current?.verdict && findingKeys(e)) e.preventDefault();
 });
 function showKeys() {
   modal(`<h2>Keyboard shortcuts</h2><table class="t">
@@ -643,12 +672,41 @@ async function showCite(a) {
 function evidenceList(items, empty) {
   return items.length ? `<ul class="ev">${items.map(([rule, e]) => `<li><span class="pill" title="${esc(rule.title)}">${esc(rule.rule_id)}</span> ${esc(e.explanation)} ${cite(e.location)}</li>`).join("")}</ul>` : `<p class="muted small">${empty}</p>`;
 }
+function scannerEvidence(d) {
+  const f = d.finding, rule = d.scanner_rule;
+  return `<div class="grid g2" style="margin-top:14px">
+    <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
+      <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
+      <tr><th>Repository</th><td>${esc(f.repository_name || "not given")}${f.branch ? `<br>Branch ${esc(f.branch)}` : ""}${f.commit ? `<br><code>${esc(f.commit)}</code>` : ""}</td></tr>
+      <tr><th>Scanner rule</th><td>${esc(f.scanner_rule_id || "not given")}${rule ? `<br>${esc(rule.name)} · ${esc(rule.severity)}` : ""}</td></tr>
+      <tr><th>Scanner confidence</th><td>${esc(f.scanner_confidence || "not given")}${rule?.confidence_meaning ? `<br>${esc(rule.confidence_meaning)}` : ""}</td></tr>
+      ${f.affected_version ? `<tr><th>Affected version</th><td>${esc(f.affected_version)}</td></tr>` : ""}
+      ${f.remediation_guidance ? `<tr><th>Suggested fix</th><td>${esc(f.remediation_guidance)}</td></tr>` : ""}
+      ${f.missing_fields?.length ? `<tr><th>Fields the scanner left empty</th><td>${esc(f.missing_fields.join(", "))}</td></tr>` : ""}</table>
+      ${rule ? `<h3>What this rule detects</h3><p class="small">${esc(rule.detection)}</p>
+        <p class="small"><b>${esc(rule.cwe_name)}</b><br>${esc(rule.cwe_description)}</p>
+        <h3>Documented scanner limitations</h3>
+        <ul class="small">${rule.known_limitations.map(item => `<li>${esc(item)}</li>`).join("")}</ul>`
+        : f.scanner_rule_id ? '<p class="small muted">No matching scanner rule is available in the organizer package.</p>' : ""}</section>
+    <section class="card"><h2>The code it points at</h2><p class="small muted">${esc(d.location.message)} ${esc(d.target_note || "")}</p>${codeBlock(d.location.lines, f.file_path)}</section></div>`;
+}
 VIEWS.finding = async (main, fid) => {
   let d;
-  try { d = await api(`/api/findings/${encodeURIComponent(fid)}`); }
+  try { d = await api(`/api/findings/${encodeURIComponent(fid)}?analyse_if_missing=false`); }
   catch (e) { main.innerHTML = `<div class="card empty"><div class="big">Finding ${esc(fid)} is not loaded</div><p class="sub">${esc(e.message)}</p><a href="#/workbench">Back to findings</a></div>`; return; }
   current = d;
-  const f = d.finding, v = d.verdict, x = VERDICT[v.label];
+  const f = d.finding, v = d.verdict;
+  const header = `<div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>
+    ${v ? staleTagsHtml(d, f.finding_id) : ""}
+    <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div>
+    ${findingAnalysisButton(d.row)}</div>`;
+  const back = '<p class="small"><a href="#/workbench">← All findings</a></p>';
+  if (!v) {
+    main.innerHTML = `${back}${header}<p role="status">${INVESTIGATION_STATUS[d.row.investigation_status]}</p>${scannerEvidence(d)}`;
+    wireFindingAnalysis(main);
+    return;
+  }
+  const x = VERDICT[v.label];
   const sup = [], con = [];
   v.rule_results.forEach(r => { r.evidence.forEach(e => sup.push([r, e])); r.contradictions.forEach(e => con.push([r, e])); });
   const checks = Object.entries(d.verification).filter(([k]) => k !== "notes");
@@ -657,21 +715,12 @@ VIEWS.finding = async (main, fid) => {
     <li><b>The two evidence boxes</b> show what points to "safe" and what points to "real".</li>
     <li><b>Your decision</b> (bottom of the page) is the only thing that settles it.</li></ol>
     <button class="ghost" id="guide-off">Got it, hide this</button></section>`;
-  main.innerHTML = `<p class="small"><a href="#/workbench">← All findings</a></p>${guide}
-  <div class="row-flex" style="justify-content:space-between"><div><h1>${esc(f.finding_id)}: ${esc(f.title || "")}</h1>${staleTagsHtml(d, f.finding_id)}
-    <p class="sub">${sev(f.severity)} ${term("CWE")}-${esc(f.cwe)} · ${f.application_id ? `<a href="#/apps/${esc(f.application_id)}">${esc(f.application_id)}</a>` : "no application ID"} · snapshot <b>${esc(f.snapshot_id)}</b> · ${esc(f.scan_type || "scan type unknown")}</p></div></div>
+  main.innerHTML = `${back}${guide}${header}
   <section class="card verdict-box v-${v.label}" id="tour-verdict" aria-label="Recommendation">
     <div class="row-flex">${badge(v.label)}<span class="small muted">${x.hint}</span>${v.guard_triggered ? `<span class="pill" title="High FP confidence with weak evidence is never trusted">guard applied</span>` : ""}</div>
     <p class="why"><b>Why:</b> ${esc(v.why)}</p><p><b>What would change it:</b> ${esc(v.what_would_change)}</p>${changeConditionsHtml(v)}${lookAlikesHtml(v)}
     <div class="row-flex" id="scores"></div></section>
-  <div class="grid g2" style="margin-top:14px">
-    <section class="card"><h2>What the scanner says</h2><p><b>${esc(f.title || "")}</b></p><p>${esc(f.description || "No description given.")}</p>
-      <table class="t small"><tr><th>Where</th><td><code>${esc(f.file_path || "?")}:${esc(f.line_number || "?")}${f.end_line && f.end_line !== f.line_number ? "-" + esc(f.end_line) : ""}</code></td></tr>
-      <tr><th>Scanner rule</th><td>${esc(f.scanner_rule_id || "not given")}</td></tr><tr><th>Scanner confidence</th><td>${esc(f.scanner_confidence || "not given")}</td></tr>
-      ${f.affected_version ? `<tr><th>Affected version</th><td>${esc(f.affected_version)}</td></tr>` : ""}
-      ${f.remediation_guidance ? `<tr><th>Suggested fix</th><td>${esc(f.remediation_guidance)}</td></tr>` : ""}
-      ${f.missing_fields && f.missing_fields.length ? `<tr><th>Fields the scanner left empty</th><td>${esc(f.missing_fields.join(", "))}</td></tr>` : ""}</table></section>
-    <section class="card"><h2>The code it points at</h2><p class="small muted">${esc(d.location.message)} ${esc(d.target_note || "")}</p>${codeBlock(d.location.lines, f.file_path)}</section></div>
+  ${scannerEvidence(d)}
   <div class="grid g2" style="margin-top:14px" id="tour-evidence">
     <section class="card ev-sup"><h2>Evidence it is safe <span class="small muted">(supports a false positive)</span></h2>${evidenceList(sup, "No rule found all the evidence it needs to call this safe.")}</section>
     <section class="card ev-con"><h2>Evidence it is real <span class="small muted">(contradicts a false positive)</span></h2>${evidenceList(con, "Nothing found contradicts the false-positive idea.")}</section></div>
@@ -681,7 +730,7 @@ VIEWS.finding = async (main, fid) => {
       <h3>Assumptions</h3>${v.assumptions.length ? `<ul class="small">${v.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="muted small">None.</p>`}</section>
     <section class="card"><h2>Scan details checked</h2><table class="t small">${checks.map(([k, ok]) => `<tr><th>${esc(k.replace(/_/g, " "))}</th><td>${ok === true ? "✓ confirmed" : ok === false ? "✕ does not match" : "? could not check"}${d.verification.notes && d.verification.notes[k] ? `<br><span class="muted">${esc(d.verification.notes[k])}</span>` : ""}</td></tr>`).join("")}</table>
       <h3>Similar past cases</h3>${d.history.length ? `<ul class="small">${d.history.map(h => `<li><b>${esc(h.case_id)}</b> ${h.relation === "SUPPORTS" ? "matches" : "differs"} (${esc(VERDICT[h.disposition] ? VERDICT[h.disposition].text : h.disposition)}): ${esc(h.explanation)}</li>`).join("")}</ul>` : `<p class="muted small">No past case with the same weakness.</p>`}</section></div>`;
-  if ($("#rescan-one")) $("#rescan-one").onclick = async () => { try { await runAnalysis([f.finding_id]); route(); } catch (e) { /* the banner explains */ } };
+  wireFindingAnalysis(main);
   const goff = $("#guide-off"); if (goff) goff.onclick = () => { localStorage.setItem("pp-guide-off", "1"); $("#pp-guide").remove(); };
   const holder = $("#sections");
   SECTIONS.sort((a, b) => a[0] - b[0]).forEach(([, html]) => holder.insertAdjacentHTML("beforeend", html(d)));
@@ -874,7 +923,7 @@ function lookAlikesHtml(v) {
 }
 function staleTagsHtml(d, fid) {
   const s = PPP.staleInfo(d);
-  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-fid="${esc(fid)}">Re-scan</button>` : "";
+  return s.stale ? `<span class="pill stale" title="The code changed after this was analysed">code changed, re-scan</span> <button class="small" id="rescan-one" data-analyse-finding="${esc(fid)}">Re-scan</button>` : "";
 }
 function findingKeys(e) {
   const k = e.key.toLowerCase();
@@ -952,13 +1001,15 @@ function tourSteps(rows) {
   const by = v => (rows || []).find(r => r.verdict === v && !r.duplicate_of);
   if (!rows || !rows.length) return steps.concat([{title: "Load data to continue", text: "Press Load demo data, then choose Show me again to see a false positive, a valid finding, an inconclusive case, the override, the audit trail and the export."}]);
   const fp = by("LIKELY_FALSE_POSITIVE"), valid = by("LIKELY_VALID"), nmr = by("NEEDS_MANUAL_REVIEW");
+  const sample = fp || valid || nmr;
+  if (!sample) return steps.concat([{title: "Analyse a finding", text: "Choose Analyse on a row to see its recommendation and evidence.", at: "#wb", go: "#/workbench"}]);
   steps.push({title: "3. Your summary", text: "Green, amber and red show how the findings split. The 'Next best action' card tells you the one thing to do now.", at: "#tour-verdicts", go: "#/dashboard"});
   if (fp) steps.push({title: `4. A likely false positive (${fp.finding_id})`, text: "The scanner flagged this, but the evidence shows the code is protected. Read the coloured box, then the proof below it.", at: "#tour-verdict", go: `#/finding/${fp.finding_id}`});
   if (valid) steps.push({title: `5. A likely valid finding (${valid.finding_id})`, text: "Here a real route reaches the flagged line with no protection. The routes list shows each path and whether it is guarded.", at: "#tour-paths", go: `#/finding/${valid.finding_id}`});
   if (nmr) steps.push({title: `6. An inconclusive case (${nmr.finding_id})`, text: "Key facts are missing, so ProofPath will not guess. It names what is missing and what would change the answer.", at: "#tour-flip", go: `#/finding/${nmr.finding_id}`});
   steps.push({title: "7. Override and record your decision", text: "Type your name, then accept, override or ask for more review. Your decision is signed and added to the record.", at: "#tour-review"});
   steps.push({title: "8. The audit trail", text: "Every action is listed in order. Each entry carries a fingerprint of the one before it, so edits would show.", at: "#view", go: "#/audit"});
-  steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${(fp || valid || nmr).finding_id}`});
+  steps.push({title: "9. Export the evidence", text: "On any finding you can download or print a report with the evidence, scores, assumptions and your decision.", at: "#tour-review", go: `#/finding/${sample.finding_id}`});
   return steps;
 }
 function demoSteps(rows) {

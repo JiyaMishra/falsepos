@@ -177,9 +177,9 @@ def findings(verdict: Optional[str] = None, severity: Optional[str] = None, cwe:
 
 
 @router.get("/findings/{fid}")
-def finding_detail(fid: str):
+def finding_detail(fid: str, analyse_if_missing: bool = True):
     try:
-        return svc().detail(fid)
+        return svc().detail(fid, analyse_if_missing=analyse_if_missing)
     except KeyError as e:
         _404(e)
 
