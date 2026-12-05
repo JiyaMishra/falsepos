@@ -282,3 +282,17 @@ button.analysis-action.ghost:hover:not(:disabled) {
   box-shadow: none;
 }
 .analysis-action svg { width: 14px; height: 14px; flex: none; }
+
+.signin-page { min-height: 100vh; border-top: 4px solid var(--gold); }
+.signin-main { min-height: calc(100vh - 4px); display: grid; place-items: center; padding: 24px; }
+.signin-card { width: min(100%, 420px); padding: clamp(20px, 5vw, 36px); box-shadow: var(--shadow); }
+.signin-brand { display: flex; gap: 8px; align-items: center; color: var(--ink); font-weight: 700; }
+.signin-card h1 { margin: 18px 0 20px; }
+.signin-card form { display: grid; gap: 10px; }
+.signin-card label { font-size: 14px; font-weight: 600; }
+.signin-card input { width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.signin-card label[for="signin-password"] { margin-top: 6px; }
+.signin-password-row { display: flex; gap: 8px; }
+.signin-password-row button { flex: none; white-space: nowrap; padding-inline: 10px; }
+.signin-card #signin-submit { margin-top: 8px; min-height: 42px; }
+.signin-card #signin-message { color: var(--red); font-size: 14px; margin: 4px 0 0; }
