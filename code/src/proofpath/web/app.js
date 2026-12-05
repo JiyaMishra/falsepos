@@ -141,6 +141,46 @@ async function refreshJourney() {
   catch (e) { n.hidden = true; }
 }
 /* ---------------------------------------------------------------- router */
+/* ---------------------------------------------------------------- long lists: 10 per page, or load 10 more as you scroll */
+const PAGE = 10;
+function paginate(list, items) {
+  if (!items.length || items.length <= PAGE || list.dataset.paged) return;
+  list.dataset.paged = "1";
+  const bar = document.createElement("div"); bar.className = "pager small"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", "More results");
+  list.after(bar);
+  let page = 0, shown = PAGE, io = null;
+  const mode = () => localStorage.getItem("pp-listmode") === "scroll" ? "scroll" : "pages";
+  const pages = Math.ceil(items.length / PAGE);
+  function render() {
+    if (io) { io.disconnect(); io = null; }
+    const m = mode(), from = m === "pages" ? page * PAGE : 0, to = m === "pages" ? Math.min(items.length, (page + 1) * PAGE) : Math.min(items.length, shown);
+    items.forEach((el, i) => { el.hidden = !(i >= from && i < to); });
+    const toggle = `<button class="ghost small" id="pg-mode">${m === "pages" ? "Load as I scroll instead" : "Use pages instead"}</button>`;
+    if (m === "pages") {
+      const nums = [...Array(pages).keys()].filter(i => i === 0 || i === pages - 1 || Math.abs(i - page) <= 1);
+      let last = -1, btns = "";
+      for (const i of nums) { if (i - last > 1) btns += `<span class="muted">…</span>`; btns += `<button class="pg-n ${i === page ? "on" : ""}" data-p="${i}" ${i === page ? 'aria-current="page"' : ""}>${i + 1}</button>`; last = i; }
+      bar.innerHTML = `<span>Showing ${from + 1}–${to} of ${items.length}</span><button id="pg-prev" ${page ? "" : "disabled"}>Previous</button>${btns}<button id="pg-next" ${page < pages - 1 ? "" : "disabled"}>Next</button>${toggle}`;
+      $$("[data-p]", bar).forEach(b => { b.onclick = () => { page = +b.dataset.p; render(); list.scrollIntoView({block: "nearest"}); }; });
+      $("#pg-prev", bar).onclick = () => { page--; render(); list.scrollIntoView({block: "nearest"}); };
+      $("#pg-next", bar).onclick = () => { page++; render(); list.scrollIntoView({block: "nearest"}); };
+    } else {
+      const more = to < items.length;
+      bar.innerHTML = `<span>Showing 1–${to} of ${items.length}</span>${more ? `<button id="pg-more">Load ${Math.min(PAGE, items.length - to)} more</button>` : `<span class="muted">All loaded</span>`}${toggle}`;
+      if (more) {
+        $("#pg-more", bar).onclick = () => { shown += PAGE; render(); };
+        if ("IntersectionObserver" in window) { io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { shown += PAGE; render(); } }, {rootMargin: "80px"}); io.observe(bar); }
+      }
+    }
+    $("#pg-mode", bar).onclick = () => { localStorage.setItem("pp-listmode", m === "pages" ? "scroll" : "pages"); page = 0; shown = PAGE; render(); };
+    if (typeof wbSel !== "undefined" && list.id === "wb") { wbSel = 0; highlight(); }
+  }
+  render();
+}
+function applyPagination(root) {
+  $$("table.t", root).forEach(t => { const rows = t.tBodies[0] ? [...t.tBodies[0].rows] : []; if (rows.length > PAGE && t.querySelector("thead")) paginate(t, rows); });
+  $$("ol.timeline", root).forEach(o => paginate(o, [...o.children]));
+}
 const VIEWS = {};
 async function route() {
   closePop();
@@ -153,7 +193,7 @@ async function route() {
   $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === (view === "finding" ? "workbench" : view)));
   const main = $("#view");
   main.innerHTML = loading();
-  try { await VIEWS[view](main, decodeURIComponent(arg || "")); }
+  try { await VIEWS[view](main, decodeURIComponent(arg || "")); applyPagination(main); }
   catch (e) { main.innerHTML = `<div class="card empty"><div class="big">This page could not load</div><p class="sub">${esc(e.message)}</p><button id="again">Try again</button></div>`; $("#again").onclick = route; }
 }
 window.addEventListener("hashchange", route);
@@ -324,6 +364,7 @@ VIEWS.check = async main => {
           `<tr><td><a href="#/finding/${encodeURIComponent(r.finding_id)}"><b>${esc(r.finding_id)}</b></a><br><span class="muted">${esc(r.title || "")}</span></td><td>${esc(r.severity)}</td><td><code>${esc(r.location)}</code></td><td>${badge(r.verdict)}</td><td>${r.fp_confidence == null ? "-" : Math.round(r.fp_confidence)}</td><td>${r.reference == null ? "-" : Math.round(r.reference)}</td></tr>`).join("")}
         </tbody></table>
         <div class="row-flex" style="margin-top:12px"><a class="btn" href="#/workbench">Review these now</a><span class="small muted">Open a row to see the evidence and record your decision. Reports are on each finding page.</span></div></section>`;
+      applyPagination(out);
       toast(`Checked ${rows.length} finding(s).`);
     } catch (e) { step(""); showError(e.message); }
     finally { $("#ck-go").disabled = false; }
@@ -447,11 +488,11 @@ VIEWS.workbench = async main => {
   highlight();
 };
 function highlight() {
-  const trs = $$("#wb tr.row"); trs.forEach((tr, i) => tr.classList.toggle("sel", i === wbSel));
+  const trs = $$("#wb tr.row:not([hidden])"); trs.forEach((tr, i) => tr.classList.toggle("sel", i === wbSel));
   if (trs[wbSel]) trs[wbSel].scrollIntoView({block: "nearest"});
 }
 function workbenchKeys(e) {
-  const trs = $$("#wb tr.row"); if (!trs.length) return false;
+  const trs = $$("#wb tr.row:not([hidden])"); if (!trs.length) return false;
   if (e.key === "j" || e.key === "ArrowDown") { wbSel = Math.min(wbSel + 1, trs.length - 1); highlight(); return true; }
   if (e.key === "k" || e.key === "ArrowUp") { wbSel = Math.max(wbSel - 1, 0); highlight(); return true; }
   if (e.key === "Enter") { location.hash = `#/finding/${trs[wbSel].dataset.id}`; return true; }
