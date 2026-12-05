@@ -46,15 +46,23 @@ Open **http://localhost:8080**. Stop it with `Ctrl + C`. To use another port, pr
 
 ## Run with Docker
 
-From the repository root:
+With Docker Desktop or Docker Engine with Compose running, start ProofPath from the repository root.
 
 ```bash
-docker build -t proofpath .
-docker run --rm --env-file .env.example -p 8080:8080 proofpath
+docker compose up --build -d
 ```
 
-Open **http://localhost:8080**. To include the official data (see *Official data* below), add
-`-v "$PWD/official_data:/app/official:ro"` to `docker run`.
+Open [ProofPath](http://127.0.0.1:8080). Run `docker compose down` to stop it. Compose publishes the app on loopback and mounts `official_data/` read-only. The demo loads the team-created data and includes the official cases when the ZIP is present in that directory.
+
+Set `PROOFPATH_PORT` if port 8080 is in use. Set `PROOFPATH_DATA_DIR` to mount an existing directory containing the official ZIP. For example, use the team checkout directly from PowerShell.
+
+```powershell
+$env:PROOFPATH_PORT = '8081'
+$env:PROOFPATH_DATA_DIR = 'C:/path/to/team-repo/docs/Data and FAQs'
+docker compose up --build -d
+```
+
+Open [ProofPath on port 8081](http://127.0.0.1:8081) when using that override.
 
 ## Run the tests
 
@@ -66,15 +74,10 @@ cd code
 Inside Docker, with the network switched off:
 
 ```bash
-docker run --rm --network=none proofpath python -m pytest -q
+docker run --rm --network=none proofpath:local python -m pytest -q
 ```
 
-Without the official data zip, the tests that need the official cases are **skipped**, and each skip says how to provide the zip. With it, all 281 tests run:
-
-| | Result |
-|---|---|
-| Without the zip | 219 passed, 62 skipped |
-| With the zip | 281 passed |
+Tests for the official cases are skipped when the ZIP is unavailable. To include them, pass the directory containing the ZIP as a read-only bind mount at `/app/official`.
 
 ## A 2-minute click-through of the demo
 
@@ -98,6 +101,7 @@ Press `?` at any time to see the keyboard shortcuts.
 ```
 falsepos/
 ├── Dockerfile              # python:3.12-slim, non-root user, healthcheck
+├── compose.yaml            # local web app and read-only official data mount
 ├── .env.example            # every environment variable the app reads
 ├── docs/BUILD_PLAN.md      # the build plan the project followed, with progress log
 └── code/
@@ -146,7 +150,7 @@ ProofPath works without it, on the synthetic data alone. If you have the package
 - set `PROOFPATH_OFFICIAL_ZIP=/absolute/path/to/Campus_Grad_AI_Vulnerability_Investigator_upload.zip`; or
 - put the zip at `official_data/Campus_Grad_AI_Vulnerability_Investigator_upload.zip`. That folder is git-ignored.
 
-With Docker, mount the folder: `-v "$PWD/official_data:/app/official:ro"`.
+Docker Compose mounts `official_data/` automatically. Use `PROOFPATH_DATA_DIR` to point it at another directory.
 
 With the zip, the demo grows from 52 to 72 findings. The history panel also lists similar past cases, and CASE-006 becomes the showcase: its suggested fix flips the result from red to green.
 
