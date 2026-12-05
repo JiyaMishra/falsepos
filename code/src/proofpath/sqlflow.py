@@ -116,13 +116,17 @@ def _builder(frame: Frame, name: str, line: int) -> Value:
     lines = method.body.splitlines()
     start_index, sink_index = at - method.start_line, line - method.start_line
     use = rf"\b{re.escape(name)}\b"
-    init_line = strip_code(lines[start_index])
-    if init_line.count(";") != 1 or re.search(use, init_line.partition(";")[2]):
+    prefix = "\n".join(lines[start_index:sink_index])
+    declaration = re.search(rf"{use}\s*=\s*new\s+StringBuilder\s*\(", strip_code(prefix))
+    if not declaration:
+        return Value()
+    end = strip_code(prefix).find(";", declaration.end())
+    if end < 0:
         return Value()
     sink_line = strip_code(lines[sink_index])
     if len(re.findall(use, sink_line)) != 1:
         return Value()
-    source = "\n".join(lines[start_index + 1:sink_index])
+    source = prefix[end + 1:]
     uses = list(re.finditer(use, strip_code(source)))
     literals = [re.match(rf"\s*\.\s*append\s*\(\s*({_LITERAL})\s*\)\s*;", source[u.end():]) for u in uses]
     if not all(literals):

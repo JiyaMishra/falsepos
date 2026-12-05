@@ -142,14 +142,14 @@ VIEWS.dashboard = async main => {
   if (!d.analysed) { main.innerHTML = `<div class="card empty"><div class="big">${d.total} findings loaded, none analysed yet</div><button class="primary" id="an">Analyse all</button></div>`; $("#an").onclick = async () => { await runAnalysis(); route(); }; return; }
   const v = d.by_verdict, t = d.time_saved_estimate;
   const bars = obj => { const max = Math.max(...Object.values(obj), 1); return Object.entries(obj).map(([k, n]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${Math.round(220 * n / max)}px"></i><b>${n}</b></div>`).join(""); };
-  main.innerHTML = `<h1>Summary</h1><p class="sub">${d.analysed} of ${d.total} findings analysed. Every recommendation waits for a person; ${d.awaiting_review} still need a decision.</p>
+  main.innerHTML = `<h1>Summary</h1><p class="sub">${d.analysed} of ${d.total} findings analysed. Analyst sign-off pending for ${d.awaiting_review} findings.</p>
   <div class="grid g3" id="tour-verdicts">${Object.keys(VERDICT).map(k => `<a class="card click vcard v-${k}" href="#/workbench?verdict=${k}" style="text-decoration:none;color:inherit">
       <div>${badge(k)}</div><div class="big">${v[k] || 0}</div><div class="small muted">${VERDICT[k].hint}</div></a>`).join("")}
     <div class="card"><div class="muted small">Analyst time saved <span class="pill">estimate</span></div><div class="big">${t.hours_saved} h</div>
       <details class="small"><summary>How this is estimated</summary><ul>${t.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>
       ${t.minutes_manual} min by hand vs ${t.minutes_with_proofpath} min with ProofPath.</details></div></div>
   <div class="grid g2" style="margin-top:14px">
-    <div class="card"><h2>Needs a person first <span class="muted small">(ordered by ${term("risk")})</span></h2>
+    <div class="card"><h2>Analyst sign-off queue <span class="muted small">(ordered by ${term("risk")})</span></h2>
       <table class="t"><thead><tr><th>Finding</th><th>Severity</th><th>Recommendation</th><th>Risk</th></tr></thead><tbody>
       ${d.queue.map(r => `<tr class="row" data-id="${esc(r.finding_id)}"><td><b>${esc(r.finding_id)}</b><br><span class="small muted">${esc(r.title || "")}</span></td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}</td><td>${r.risk}</td></tr>`).join("")}
       </tbody></table></div>
@@ -265,17 +265,18 @@ VIEWS.workbench = async main => {
     ${opts("cwe", "Weakness (CWE)", all.map(r => r.cwe))}
     ${opts("app", "Application", all.map(r => r.application_id))}
     ${opts("scan_type", "Scan type", all.map(r => r.scan_type))}
-    ${opts("review", "Review", ["awaiting review", "needs further review", "reviewed"])}
+    ${opts("review", "Analyst status", ["awaiting review", "needs further review", "reviewed"],
+      {"awaiting review": "Sign-off pending", "needs further review": "Further review requested", "reviewed": "Reviewed"})}
     <label class="small">Sort by<br><select data-f="sort">${[["risk", "Risk (severity × uncertainty)"], ["severity", "Severity"], ["fp", "FP confidence"], ["id", "ID"]].map(([v, t]) => `<option value="${v}" ${(p.get("sort") || "risk") === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <button class="ghost" id="wb-clear">Clear filters</button></div>
   ${rows.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t" id="wb"><thead><tr><th>Finding</th><th>${term("CWE")}</th><th>Severity</th><th>Recommendation</th>
-    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Review</th></tr></thead><tbody>
+    <th>${term("FP confidence")}</th><th>${term("Evidence", "evidence quality")}</th><th>${term("Risk", "risk")}</th><th>Analyst status</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="row" data-id="${esc(r.finding_id)}" tabindex="-1"><td><b>${esc(r.finding_id)}</b>${r.duplicate_of ? ` <span class="pill" title="Same weakness, file and lines as ${esc(r.duplicate_of)}">duplicate</span>` : ""}<br>
       <span class="small">${esc(r.title || "")}</span><br><span class="small muted">${esc(r.why || "")}</span></td>
       <td>${esc(r.cwe || "")}</td><td>${sev(r.severity)}</td><td>${badge(r.verdict)}${r.guard_triggered ? `<br><span class="small muted" title="High FP confidence but thin evidence">guard applied</span>` : ""}</td>
       <td>${r.fp_confidence == null ? "–" : `<button class="ghost num" data-explain="fp_confidence" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.fp_confidence}</button>`}</td>
       <td>${r.reference == null ? "–" : `<button class="ghost num" data-explain="reference" data-fid="${esc(r.finding_id)}" title="Explain this score">${r.reference}</button>`}</td><td>${r.risk}</td>
-      <td class="small">${esc(r.review.status)}${r.review.final_label ? `<br>${badge(r.review.final_label)}` : ""}</td></tr>`).join("")}
+      <td class="small">${r.review.status === "awaiting review" ? "Sign-off pending" : esc(r.review.status)}${r.review.final_label ? `<br>${badge(r.review.final_label)}` : ""}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="card empty"><div class="big">No findings match these filters</div><button id="wb-clear2">Clear filters</button></div>`}`;
   const go = () => { const q = new URLSearchParams(); $$("[data-f]", main).forEach(el => { if (el.value) q.set(el.dataset.f, el.value); }); location.hash = `#/workbench?${q}`; };
   $$("select[data-f]", main).forEach(el => { el.onchange = go; });

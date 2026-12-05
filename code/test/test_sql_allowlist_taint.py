@@ -56,7 +56,8 @@ def test_raw_value_joined_beside_an_allowlist_is_not_a_false_positive(client):
     ('''String column = columnFor(key);
         return jdbc.queryForList("select id from inventory order by " + key);''',
      VerdictLabel.LIKELY_VALID),
-    ('''StringBuilder sql = new StringBuilder("select id from inventory");
+    ('''StringBuilder sql = new StringBuilder(
+            "select id from inventory");
         if (key != null) { sql.append(" where category = ?"); }
         return jdbc.queryForList(sql.toString(), parameters);''',
      VerdictLabel.LIKELY_FALSE_POSITIVE),
